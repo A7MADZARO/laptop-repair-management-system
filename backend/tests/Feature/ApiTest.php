@@ -5,7 +5,11 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 final class ApiTest extends TestCase {
  use RefreshDatabase;
- public function createApplication(){return require __DIR__.'/../../bootstrap/app.php';}
+ public function createApplication(){
+ $app=require __DIR__.'/../../bootstrap/app.php';
+ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+ return $app;
+ }
  private function token(string $role):string {
  $u=User::create(['name'=>'Test '.$role,'email'=>$role.'@example.test','phone'=>'0590000000','password_hash'=>Hash::make('test-password'),'role'=>$role,'is_active'=>true,'email_verified_at'=>now()]);
  return $u->createToken('test')->plainTextToken;
