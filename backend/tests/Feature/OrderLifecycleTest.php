@@ -1,0 +1,42 @@
+<?php
+use Illuminate\Foundation\Testing\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+final class OrderLifecycleTest extends TestCase {
+ use RefreshDatabase;
+ public function createApplication(){
+ $app=require __DIR__.'/../../bootstrap/app.php';
+ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+ return $app;
+ }
+ private function actor(string $role): User {
+ return User::create(['name'=>$role,'email'=>$role.'@example.test','phone'=>'0590000000','password_hash'=>Hash::make('test-password'),'role'=>$role,'is_active'=>true,'email_verified_at'=>now()]);
+ }
+ private function asActor(User $u):void {
+ $this->app['auth']->forgetGuards();
+ $this->withToken($u->createToken('test')->plainTextToken);
+ }
+ public function testRepairLifecycle():void {
+ $customer=$this->actor('customer');$staff=$this->actor('staff');$tech=$this->actor('technician');
+ $this->asActor($customer);
+ $id=$this->postJson('/api/v1/orders',['device'=>['brand'=>'Dell','model'=>'Latitude','serial_number'=>'TEST-001'],'fault_description'=>'Broken screen'])->assertCreated()->json('data.id');
+ $url='/api/v1/orders/'.$id;
+ $this->patchJson($url.'/status',['status'=>'cancelled'])->assertUnprocessable();
+ $this->asActor($staff);
+ $this->patchJson($url.'/confirm')->assertOk();
+ $this->patchJson($url.'/assign',['technician_id'=>$tech->id])->assertOk();
+ $this->asActor($tech);
+ $this->patchJson($url.'/status',['status'=>'under_diagnosis'])->assertOk();
+ $this->patchJson($url.'/status',['status'=>'under_repair'])->assertOk();
+ $this->postJson($url.'/services',['custom_name'=>'Screen repair','price'=>50])->assertCreated();
+ $this->patchJson($url.'/status',['status'=>'ready'])->assertOk();
+ $this->asActor($staff);
+ $invoice=$this->postJson($url.'/invoice')->assertCreated()->json('data.id');
+ $this->patchJson($url.'/status',['status'=>'delivered'])->assertConflict();
+ $this->patchJson('/api/v1/invoices/'.$invoice.'/pay')->assertOk();
+ $this->patchJson($url.'/status',['status'=>'delivered'])->assertOk();
+ $this->assertDatabaseHas('repair_orders',['id'=>$id,'status'=>'Delivered']);
+ $this->assertDatabaseHas('invoices',['id'=>$invoice,'status'=>'paid']);
+ }
+}
