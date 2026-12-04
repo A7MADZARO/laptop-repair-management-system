@@ -1,6 +1,6 @@
 <?php
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\AuthController;
+use App\Http\Controllers\{AuthController,OrderController};
 use App\Http\Middleware\TokenActivity;
 Route::prefix('v1')->group(function(){
  Route::get('/health',fn()=>response()->json(['status'=>'ok']));
@@ -10,5 +10,15 @@ Route::prefix('v1')->group(function(){
  Route::middleware([TokenActivity::class,'auth:sanctum'])->group(function(){
  Route::get('/auth/me',[AuthController::class,'me']);
  Route::post('/auth/logout',[AuthController::class,'logout']);
+ Route::get('/devices',[OrderController::class,'devices']);
+ Route::get('/orders',[OrderController::class,'index']);
+ Route::post('/orders',[OrderController::class,'store']);
+ Route::get('/orders/{id}',[OrderController::class,'show']);
+ Route::patch('/orders/{id}/confirm',[OrderController::class,'confirm']);
+ Route::patch('/orders/{id}/assign',[OrderController::class,'assign']);
+ Route::patch('/orders/{id}/claim',[OrderController::class,'claim']);
+ Route::patch('/orders/{id}/status',[OrderController::class,'status']);
+ Route::post('/orders/{id}/cancel',[OrderController::class,'cancel']);
+ Route::get('/orders/{id}/history',[OrderController::class,'history']);
  });
 });
