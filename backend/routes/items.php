@@ -1,0 +1,9 @@
+<?php
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ItemController as C;
+use App\Http\Middleware\TokenActivity;
+Route::prefix('v1')->middleware([TokenActivity::class,'auth:sanctum'])->group(function(){
+Route::get('parts',[C::class,'parts']);Route::post('parts',[C::class,'savePart']);Route::put('parts/{id}',[C::class,'savePart']);Route::patch('parts/{id}/status',[C::class,'partStatus']);
+Route::get('services',[C::class,'services']);Route::post('services',[C::class,'saveService']);Route::put('services/{id}',[C::class,'saveService']);
+Route::post('orders/{id}/notes',[C::class,'note']);Route::post('orders/{id}/parts',[C::class,'addPart']);Route::delete('orders/{id}/parts/{item}',[C::class,'removePart']);Route::post('orders/{id}/services',[C::class,'addService']);Route::put('orders/{id}/services/{item}',[C::class,'editService']);Route::delete('orders/{id}/services/{item}',[C::class,'removeService']);
+});
