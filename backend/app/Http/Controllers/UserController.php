@@ -1,0 +1,16 @@
+<?php
+namespace App\Http\Controllers;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+class UserController {
+ private function manager(Request $r){abort_unless($r->user()->role==='manager',403);}
+ private function staff(Request $r){abort_unless(in_array($r->user()->role,['staff','manager']),403);}
+ public function employees(Request $r){$this->manager($r);return ['data'=>User::whereIn('role',['staff','technician','manager'])->paginate(20)];}
+ public function createEmployee(Request $r){$this->manager($r);$v=$r->validate(['name'=>'required|string|max:255','email'=>'required|email|unique:users,email','phone'=>'required|string|max:30','role'=>'required|in:staff,technician']);$u=User::create($v+['is_active'=>true]);return response()->json(['data'=>$u],201);}
+ public function editEmployee(Request $r,int $id){$this->manager($r);$u=User::whereIn('role',['staff','technician'])->findOrFail($id);$v=$r->validate(['name'=>'sometimes|required|string|max:255','phone'=>'sometimes|required|string|max:30','role'=>'sometimes|in:staff,technician']);$u->update($v);return ['data'=>$u];}
+ public function status(Request $r,int $id){$this->manager($r);$v=$r->validate(['is_active'=>'required|boolean']);return DB::transaction(function()use($id,$v){$u=User::whereIn('role',['staff','technician'])->lockForUpdate()->findOrFail($id);$u->update($v);if(!$v['is_active'])$u->tokens()->delete();return ['data'=>$u];});}
+ public function customers(Request $r){$this->staff($r);$q=User::where('role','customer');if($r->filled('search')){$s='%'.$r->search.'%';$q->where(fn($x)=>$x->where('name','like',$s)->orWhere('phone','like',$s)->orWhere('email','like',$s));}return $q->paginate(20);}
+ public function createCustomer(Request $r){$this->staff($r);$v=$r->validate(['name'=>'required|string|max:255','phone'=>'required|string|max:30','email'=>'nullable|email|unique:users,email']);return response()->json(['data'=>User::create($v+['role'=>'customer','is_active'=>true])],201);}
+}

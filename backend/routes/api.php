@@ -22,3 +22,6 @@ Route::prefix('v1')->group(function(){
  Route::get('/orders/{id}/history',[OrderController::class,'history']);
  });
 });
+require __DIR__.'/items.php';
+require __DIR__.'/billing.php';
+require __DIR__.'/users.php';
