@@ -27,7 +27,12 @@ final class OrderLifecycleTest extends TestCase {
  $this->patchJson($url.'/confirm')->assertOk();
  $this->patchJson($url.'/assign',['technician_id'=>$tech->id])->assertOk();
  $this->asActor($tech);
+ $this->patchJson($url.'/status',['status'=>'waiting_for_part'])->assertUnprocessable();
  $this->patchJson($url.'/status',['status'=>'under_diagnosis'])->assertOk();
+ $this->patchJson($url.'/status',['status'=>'waiting_for_part'])->assertOk()->assertJsonPath('data.status','Waiting for Part');
+ $this->getJson('/api/v1/orders?status=waiting_for_part')->assertOk()->assertJsonPath('data.0.id',$id);
+ $this->patchJson($url.'/status',['status'=>'under_repair'])->assertOk();
+ $this->patchJson($url.'/status',['status'=>'Waiting for Part'])->assertOk()->assertJsonPath('data.status','Waiting for Part');
  $this->patchJson($url.'/status',['status'=>'under_repair'])->assertOk();
  $inactiveService = \Illuminate\Support\Facades\DB::table('services')->insertGetId(['name'=>'Retired service','approx_price'=>50,'is_active'=>false]);
  $this->postJson($url.'/services',['service_id'=>$inactiveService,'price'=>50])->assertUnprocessable();
