@@ -44,5 +44,12 @@ final class OrderLifecycleTest extends TestCase {
  config(['mail.default'=>'array','mail.mailers.array.transport'=>'array','mail.from.address'=>'shop@example.test']);
  $this->artisan('notifications:send')->assertExitCode(0);
  $this->assertDatabaseHas('email_notifications',['order_id'=>$id,'status'=>'sent']);
+ $notification=\Illuminate\Support\Facades\DB::table('email_notifications')->where('order_id',$id)->first();
+ \Illuminate\Support\Facades\DB::table('email_notifications')->where('id',$notification->id)->update(['status'=>'queued','attempts'=>0,'sent_at'=>null]);
+ \Illuminate\Support\Facades\Mail::shouldReceive('raw')->times(3)->andThrow(new \RuntimeException('Simulated SMTP failure'));
+ for($attempt=1;$attempt<=3;$attempt++){
+ $this->artisan('notifications:send')->assertExitCode(0);
+ $this->assertDatabaseHas('email_notifications',['id'=>$notification->id,'attempts'=>$attempt,'status'=>$attempt===3?'failed':'queued']);
+ }
  }
 }
