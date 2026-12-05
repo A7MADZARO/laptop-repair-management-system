@@ -1,0 +1,55 @@
+<?php
+use Illuminate\Foundation\Testing\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+final class OrderLifecycleTest extends TestCase {
+ use RefreshDatabase;
+ public function createApplication(){
+ $app=require __DIR__.'/../../bootstrap/app.php';
+ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+ return $app;
+ }
+ private function actor(string $role): User {
+ return User::create(['name'=>$role,'email'=>$role.'@example.test','phone'=>'0590000000','password_hash'=>Hash::make('test-password'),'role'=>$role,'is_active'=>true,'email_verified_at'=>now()]);
+ }
+ private function asActor(User $u):void {
+ $this->app['auth']->forgetGuards();
+ $this->withToken($u->createToken('test')->plainTextToken);
+ }
+ public function testRepairLifecycle():void {
+ $customer=$this->actor('customer');$staff=$this->actor('staff');$tech=$this->actor('technician');
+ $this->asActor($customer);
+ $id=$this->postJson('/api/v1/orders',['device'=>['brand'=>'Dell','model'=>'Latitude','serial_number'=>'TEST-001'],'fault_description'=>'Broken screen'])->assertCreated()->json('data.id');
+ $url='/api/v1/orders/'.$id;
+ $this->patchJson($url.'/status',['status'=>'cancelled'])->assertUnprocessable();
+ $this->asActor($staff);
+ $this->patchJson($url.'/confirm')->assertOk();
+ $this->patchJson($url.'/assign',['technician_id'=>$tech->id])->assertOk();
+ $this->asActor($tech);
+ $this->patchJson($url.'/status',['status'=>'under_diagnosis'])->assertOk();
+ $this->patchJson($url.'/status',['status'=>'under_repair'])->assertOk();
+ $this->postJson($url.'/services',['custom_name'=>'Screen repair','price'=>50])->assertCreated();
+ $this->patchJson($url.'/status',['status'=>'ready'])->assertOk();
+ $this->asActor($staff);
+ $invoice=$this->postJson($url.'/invoice')->assertCreated()->json('data.id');
+ $this->patchJson($url.'/status',['status'=>'delivered'])->assertConflict();
+ $pdf=$this->get('/api/v1/invoices/'.$invoice.'/pdf');$pdf->assertOk()->assertHeader('Content-Type','application/pdf');$this->assertStringStartsWith('%PDF-',$pdf->getContent());
+ $this->patchJson('/api/v1/invoices/'.$invoice.'/pay')->assertOk();
+ $this->patchJson($url.'/status',['status'=>'delivered'])->assertOk();
+ $this->assertDatabaseHas('repair_orders',['id'=>$id,'status'=>'Delivered']);
+ $this->assertDatabaseHas('invoices',['id'=>$invoice,'status'=>'paid']);
+ $this->asActor($customer);$this->getJson($url.'/history')->assertOk();$this->getJson('/api/v1/invoices/'.$invoice)->assertOk();
+ $this->getJson('/api/v1/users')->assertForbidden();
+ config(['mail.default'=>'array','mail.mailers.array.transport'=>'array','mail.from.address'=>'shop@example.test']);
+ $this->artisan('notifications:send')->assertExitCode(0);
+ $this->assertDatabaseHas('email_notifications',['order_id'=>$id,'status'=>'sent']);
+ $notification=\Illuminate\Support\Facades\DB::table('email_notifications')->where('order_id',$id)->first();
+ \Illuminate\Support\Facades\DB::table('email_notifications')->where('id',$notification->id)->update(['status'=>'queued','attempts'=>0,'sent_at'=>null]);
+ \Illuminate\Support\Facades\Mail::shouldReceive('raw')->times(3)->andThrow(new \RuntimeException('Simulated SMTP failure'));
+ for($attempt=1;$attempt<=3;$attempt++){
+ $this->artisan('notifications:send')->assertExitCode(0);
+ $this->assertDatabaseHas('email_notifications',['id'=>$notification->id,'attempts'=>$attempt,'status'=>$attempt===3?'failed':'queued']);
+ }
+ }
+}

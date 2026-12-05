@@ -18,6 +18,13 @@ class AuthController {
  $u=User::findOrFail($r->query('id')); $u->update(['email_verified_at'=>now()]);
  return response()->json(['message'=>'Email verified']);
  }
+ public function verifyToken(Request $r) {
+ $v=$r->validate(['token'=>'required|string|max:2048']);
+ $signed=Request::create($v['token'],'GET');
+ abort_unless($signed->path()==='api/v1/auth/verify-email' && URL::hasValidSignature($signed),403);
+ $u=User::findOrFail($signed->query('id'));$u->update(['email_verified_at'=>now()]);
+ return response()->json(['message'=>'Email verified']);
+ }
  public function login(Request $r) {
  $v=$r->validate(['email'=>'required|email','password'=>'required|string']);
  $u=User::where('email',$v['email'])->first();
