@@ -80,3 +80,7 @@ pre { white-space: pre-wrap; }
 .track-result time {font-size:13px;color:#50665c}
 .desk-toggle {margin-block:0 10px}
 @media(max-width:700px){.entry {display:flex;flex-direction:column;gap:14px}.entry>*{width:100%}.entry header{order:-3}.entry>form{order:-1}.entry>[role]{order:-2}.entry form{padding:20px}.board-art{width:62px;height:62px}.desk-banner{padding:22px 18px}.service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.service-tile{padding:12px}}
+
+.invoice-panel{padding:1rem;border:1px solid #b8cec4;border-radius:12px;background:white;overflow-wrap:anywhere}
+.invoice-panel table{width:100%;border-collapse:collapse}.invoice-panel td,.invoice-panel th{padding:.5rem;text-align:start;border-bottom:1px solid #dce5df}.invoice-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+@media print{body:has(.invoice-panel){background:white}main:has(.invoice-panel)>:not(article:has(.invoice-panel)),article:has(.invoice-panel)>:not(.invoice-panel),.invoice-actions{display:none!important}main:has(.invoice-panel),article:has(.invoice-panel),.invoice-panel{display:block;margin:0;padding:0;border:0;max-width:none}.invoice-panel tr{break-inside:avoid}}
