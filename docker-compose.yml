@@ -1,0 +1,66 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: repair
+      MYSQL_USER: repair
+      MYSQL_PASSWORD: ${DB_PASSWORD:-repair_local}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_local}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "--protocol=TCP", "-h", "127.0.0.1", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment: &backend_env
+      APP_ENV: local
+      APP_KEY: ${APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      APP_URL: http://localhost:8000
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_DATABASE: repair
+      DB_USERNAME: repair
+      DB_PASSWORD: ${DB_PASSWORD:-repair_local}
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_FROM_ADDRESS: repair@example.test
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh","-c","php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0"]
+    healthcheck:
+      test: ["CMD","php","-r","exit(@fsockopen('127.0.0.1',8000)?0:1);"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  scheduler:
+    build: ./backend
+    environment: *backend_env
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: ["php","artisan","schedule:work"]
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+volumes:
+  mysql_data:
