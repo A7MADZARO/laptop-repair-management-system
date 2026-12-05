@@ -29,6 +29,9 @@ final class OrderLifecycleTest extends TestCase {
  $this->asActor($tech);
  $this->patchJson($url.'/status',['status'=>'under_diagnosis'])->assertOk();
  $this->patchJson($url.'/status',['status'=>'under_repair'])->assertOk();
+ $inactiveService = \Illuminate\Support\Facades\DB::table('services')->insertGetId(['name'=>'Retired service','approx_price'=>50,'is_active'=>false]);
+ $this->postJson($url.'/services',['service_id'=>$inactiveService,'price'=>50])->assertUnprocessable();
+ $this->assertDatabaseMissing('order_services',['order_id'=>$id,'service_id'=>$inactiveService]);
  $this->postJson($url.'/services',['custom_name'=>'Screen repair','price'=>50])->assertCreated();
  $this->patchJson($url.'/status',['status'=>'ready'])->assertOk();
  $this->asActor($staff);
