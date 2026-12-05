@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\Hash;
 class UserController {
  private function manager(Request $r){abort_unless($r->user()->role==='manager',403);}
  private function staff(Request $r){abort_unless(in_array($r->user()->role,['staff','manager']),403);}
+ public function technicians(Request $r){
+   $this->staff($r);
+   return ['data'=>User::where('role','technician')->where('is_active',true)->orderBy('name')->orderBy('id')->get(['id','name'])];
+ }
  public function employees(Request $r){$this->manager($r);return ['data'=>User::whereIn('role',['staff','technician','manager'])->paginate(20)];}
  public function createEmployee(Request $r){$this->manager($r);$v=$r->validate(['name'=>'required|string|max:255','email'=>'required|email|unique:users,email','phone'=>'required|string|max:30','role'=>'required|in:staff,technician']);$u=User::create($v+['is_active'=>true]);return response()->json(['data'=>$u],201);}
  public function editEmployee(Request $r,int $id){$this->manager($r);$u=User::whereIn('role',['staff','technician'])->findOrFail($id);$v=$r->validate(['name'=>'sometimes|required|string|max:255','phone'=>'sometimes|required|string|max:30','role'=>'sometimes|in:staff,technician']);$u->update($v);return ['data'=>$u];}

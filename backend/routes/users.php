@@ -3,6 +3,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\UserController as C;
 use App\Http\Middleware\TokenActivity;
 Route::prefix('v1')->middleware([TokenActivity::class,'auth:sanctum'])->group(function(){
+Route::get('technicians',[C::class,'technicians']);
 Route::get('users',[C::class,'employees']);
 Route::post('users',[C::class,'createEmployee']);
 Route::put('users/{id}',[C::class,'editEmployee']);
