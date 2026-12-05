@@ -34,9 +34,22 @@ final class OrderLifecycleTest extends TestCase {
  $this->asActor($staff);
  $invoice=$this->postJson($url.'/invoice')->assertCreated()->json('data.id');
  $this->patchJson($url.'/status',['status'=>'delivered'])->assertConflict();
+ $pdf=$this->get('/api/v1/invoices/'.$invoice.'/pdf');$pdf->assertOk()->assertHeader('Content-Type','application/pdf');$this->assertStringStartsWith('%PDF-',$pdf->getContent());
  $this->patchJson('/api/v1/invoices/'.$invoice.'/pay')->assertOk();
  $this->patchJson($url.'/status',['status'=>'delivered'])->assertOk();
  $this->assertDatabaseHas('repair_orders',['id'=>$id,'status'=>'Delivered']);
  $this->assertDatabaseHas('invoices',['id'=>$invoice,'status'=>'paid']);
+ $this->asActor($customer);$this->getJson($url.'/history')->assertOk();$this->getJson('/api/v1/invoices/'.$invoice)->assertOk();
+ $this->getJson('/api/v1/users')->assertForbidden();
+ config(['mail.default'=>'array','mail.mailers.array.transport'=>'array','mail.from.address'=>'shop@example.test']);
+ $this->artisan('notifications:send')->assertExitCode(0);
+ $this->assertDatabaseHas('email_notifications',['order_id'=>$id,'status'=>'sent']);
+ $notification=\Illuminate\Support\Facades\DB::table('email_notifications')->where('order_id',$id)->first();
+ \Illuminate\Support\Facades\DB::table('email_notifications')->where('id',$notification->id)->update(['status'=>'queued','attempts'=>0,'sent_at'=>null]);
+ \Illuminate\Support\Facades\Mail::shouldReceive('raw')->times(3)->andThrow(new \RuntimeException('Simulated SMTP failure'));
+ for($attempt=1;$attempt<=3;$attempt++){
+ $this->artisan('notifications:send')->assertExitCode(0);
+ $this->assertDatabaseHas('email_notifications',['id'=>$notification->id,'attempts'=>$attempt,'status'=>$attempt===3?'failed':'queued']);
+ }
  }
 }
