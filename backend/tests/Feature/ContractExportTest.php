@@ -22,6 +22,7 @@ final class ContractExportTest extends TestCase {
  $response=$this->get('/api/v1/reports/stock?format=pdf');
  $response->assertOk()->assertHeader('Content-Type','application/pdf');
  $this->assertStringStartsWith('%PDF-', $response->getContent());
+ $arabic=$this->withHeader('Accept-Language','ar')->get('/api/v1/reports/stock?format=pdf');$arabic->assertOk()->assertHeader('Content-Type','application/pdf');$this->assertStringStartsWith('%PDF-',$arabic->getContent());
  }
  public function testRegistrationMailTransport():void {
  config(['mail.default'=>'array','mail.mailers.array.transport'=>'array','mail.from.address'=>'shop@example.test','mail.from.name'=>'Repair shop']);
