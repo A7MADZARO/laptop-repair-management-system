@@ -34,9 +34,15 @@ final class OrderLifecycleTest extends TestCase {
  $this->asActor($staff);
  $invoice=$this->postJson($url.'/invoice')->assertCreated()->json('data.id');
  $this->patchJson($url.'/status',['status'=>'delivered'])->assertConflict();
+ $pdf=$this->get('/api/v1/invoices/'.$invoice.'/pdf');$pdf->assertOk()->assertHeader('Content-Type','application/pdf');$this->assertStringStartsWith('%PDF-',$pdf->getContent());
  $this->patchJson('/api/v1/invoices/'.$invoice.'/pay')->assertOk();
  $this->patchJson($url.'/status',['status'=>'delivered'])->assertOk();
  $this->assertDatabaseHas('repair_orders',['id'=>$id,'status'=>'Delivered']);
  $this->assertDatabaseHas('invoices',['id'=>$invoice,'status'=>'paid']);
+ $this->asActor($customer);$this->getJson($url.'/history')->assertOk();$this->getJson('/api/v1/invoices/'.$invoice)->assertOk();
+ $this->getJson('/api/v1/users')->assertForbidden();
+ config(['mail.default'=>'array','mail.mailers.array.transport'=>'array','mail.from.address'=>'shop@example.test']);
+ $this->artisan('notifications:send')->assertExitCode(0);
+ $this->assertDatabaseHas('email_notifications',['order_id'=>$id,'status'=>'sent']);
  }
 }
