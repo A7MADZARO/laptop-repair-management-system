@@ -31,3 +31,25 @@ Artisan::command('notifications:send',function(){
 });
 Schedule::command('bookings:auto-cancel')->daily()->withoutOverlapping();
 Schedule::command('notifications:send')->everyMinute()->withoutOverlapping();
+
+Artisan::command('repair:initialize', function () {
+    DB::table('settings')->insertOrIgnore([
+        ['key' => 'inspection_fee', 'value' => '0'],
+        ['key' => 'booking_expiry_days', 'value' => '3'],
+    ]);
+    if (DB::table('users')->where('role', 'manager')->exists()) {
+        return;
+    }
+    $credentials = validator([
+        'email' => env('INITIAL_MANAGER_EMAIL'),
+        'password' => env('INITIAL_MANAGER_PASSWORD'),
+    ], ['email' => 'required|email', 'password' => 'required|string|min:16'])->validate();
+    App\Models\User::create([
+        'name' => 'Manager',
+        'email' => $credentials['email'],
+        'role' => 'manager',
+        'password_hash' => Illuminate\Support\Facades\Hash::make($credentials['password']),
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+});

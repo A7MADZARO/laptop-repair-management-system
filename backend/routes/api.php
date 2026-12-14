@@ -26,3 +26,8 @@ Route::prefix('v1')->group(function(){
 require __DIR__.'/items.php';
 require __DIR__.'/billing.php';
 require __DIR__.'/users.php';
+
+Route::get('v1/ready', function () {
+    Illuminate\Support\Facades\DB::table('users')->exists();
+    return ['status' => 'ready', 'revision' => env('RELEASE_SHA', 'local')];
+});
