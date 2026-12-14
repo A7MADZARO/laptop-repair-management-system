@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
 const baseURL = 'http://127.0.0.1:8080';
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: 'chrome' });
 async function login(role) {
   const page = await browser.newPage({ baseURL });
   await page.goto('/');

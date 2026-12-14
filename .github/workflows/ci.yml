@@ -61,7 +61,7 @@ jobs:
       - run: npx --yes prettier@3.6.2 --check package.json ../railway.json
 
   production:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -89,14 +89,14 @@ jobs:
           curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/api/v1/ready
           export DEMO_PASSWORD=$(openssl rand -hex 18)
           echo "::add-mask::$DEMO_PASSWORD"
-          echo "DEMO_PASSWORD=$DEMO_PASSWORD" >> "$GITHUB_ENV"
+          printf %s "$DEMO_PASSWORD" > "$RUNNER_TEMP/repair-password"
           docker exec -e APP_ENV=testing -e DEMO_PASSWORD web php artisan db:seed --force
       - name: Validate API documentation and browser round trip
         run: |
           npm install --no-save playwright@1.56.1 @apidevtools/swagger-cli@4.0.4
           npx swagger-cli validate frontend/public/openapi.json
-          npx playwright install --with-deps chromium
-          node deploy/browser.mjs
+          google-chrome --version
+          DEMO_PASSWORD="$(cat "$RUNNER_TEMP/repair-password")" node deploy/browser.mjs
       - if: failure()
         run: docker logs web
   deploy:
