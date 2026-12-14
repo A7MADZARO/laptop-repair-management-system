@@ -1,7 +1,9 @@
 FROM node:22-alpine AS ui
 WORKDIR /ui
 COPY frontend/ ./
-RUN npm install --no-audit && npm run build
+RUN npm install --no-audit && npm run build \
+ && npm install --no-save swagger-ui-dist@5.29.5 \
+ && cp node_modules/swagger-ui-dist/swagger-ui-bundle.js node_modules/swagger-ui-dist/swagger-ui.css dist/
 
 FROM php:8.3-apache-bookworm AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends libpng-dev libjpeg-dev libfreetype6-dev \

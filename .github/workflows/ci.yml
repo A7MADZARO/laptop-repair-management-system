@@ -57,5 +57,76 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm run build
-      - run: npx --yes @biomejs/biome@2.3.8 lint --only=correctness/noUnreachable --only=correctness/noInvalidUseOfAwait src
+      - run: npx --yes @biomejs/biome@2.3.8 lint --only=correctness/noUnreachable --only=correctness/noConstAssign src
       - run: npx --yes prettier@3.6.2 --check package.json ../railway.json
+
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build production container
+        run: docker build -t repair:ci .
+      - name: Start isolated database and production server
+        run: |
+          set -eu
+          docker network create repair
+          export DB_PASSWORD=$(openssl rand -hex 24)
+          export INITIAL_MANAGER_PASSWORD=$(openssl rand -hex 24)
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          docker run -d --network repair --name db -e MYSQL_DATABASE=repair -e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" -e MYSQL_USER=repair -e MYSQL_PASSWORD="$DB_PASSWORD" mysql:8.4
+          for i in {1..60}; do
+            docker exec db mysqladmin ping --protocol=tcp -h 127.0.0.1 --silent && break
+            sleep 2
+          done
+          docker run -d --name web --network repair -p 127.0.0.1:8080:8080 \
+            -e DB_HOST=db -e DB_CONNECTION=mysql -e DB_DATABASE=repair -e DB_USERNAME=repair -e DB_PASSWORD \
+            -e APP_KEY -e APP_URL=http://127.0.0.1:8080 -e INITIAL_MANAGER_EMAIL=manager@example.test \
+            -e INITIAL_MANAGER_PASSWORD -e MAIL_MAILER=array repair:ci
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/api/v1/ready
+          export DEMO_PASSWORD=$(openssl rand -hex 18)
+          echo "::add-mask::$DEMO_PASSWORD"
+          echo "DEMO_PASSWORD=$DEMO_PASSWORD" >> "$GITHUB_ENV"
+          docker exec -e APP_ENV=testing -e DEMO_PASSWORD web php artisan db:seed --force
+      - name: Validate API documentation and browser round trip
+        run: |
+          npm install --no-save playwright@1.56.1 @apidevtools/swagger-cli@4.0.4
+          npx swagger-cli validate frontend/public/openapi.json
+          npx playwright install --with-deps chromium
+          node deploy/browser.mjs
+      - if: failure()
+        run: docker logs web
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [backend, frontend, production]
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: railway-production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy tested revision
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          SERVICE: ${{ vars.RAILWAY_SERVICE }}
+          URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          set -eu
+          : "${RAILWAY_TOKEN:?Missing project token}" "${SERVICE:?}" "${URL:?}"
+          [[ "$URL" == https://* ]]
+          echo "$GITHUB_SHA" > backend/revision.txt
+          npx --yes @railway/cli@4 up --ci --service "$SERVICE"
+          for i in {1..60}; do
+            if curl -fsS "$URL/api/v1/ready" | jq -e --arg sha "$GITHUB_SHA" '.revision == $sha'; then
+              curl -fsS "$URL/openapi.json" | jq -e '.openapi'
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

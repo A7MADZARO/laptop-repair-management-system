@@ -1,0 +1,2478 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Laptop Repair Management API",
+    "version": "1.0.0",
+    "description": "Send Accept: application/json. POST /auth/login returns token and user. Paste the token alone into Authorize. Use the emailed URL unchanged for signed operations. Writes change live records."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "GET /health",
+        "description": "Public",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /auth/register",
+        "description": "Public",
+        "parameters": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "password_confirmation": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "email",
+                  "phone",
+                  "password",
+                  "password_confirmation"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          }
+        }
+      }
+    },
+    "/auth/verify-email": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "GET /auth/verify-email",
+        "description": "Public",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signature",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /auth/verify-email",
+        "description": "Public",
+        "parameters": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "Full signed verification URL"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /auth/login",
+        "description": "Public",
+        "parameters": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bearer token and user"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "GET /auth/me",
+        "description": "Authenticated, scoped to role",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /auth/logout",
+        "description": "Authenticated, scoped to role",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          }
+        }
+      }
+    },
+    "/devices": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "GET /devices",
+        "description": "Customer, staff or manager",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      }
+    },
+    "/orders": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "GET /orders",
+        "description": "Authenticated, scoped to role",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "technician_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unassigned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "POST /orders",
+        "description": "Customer, staff or manager. Provide device_id or device. Staff must supply customer_id.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customer_id": {
+                    "type": "integer"
+                  },
+                  "device_id": {
+                    "type": "integer"
+                  },
+                  "device": {
+                    "type": "object",
+                    "properties": {
+                      "brand": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "serial_number": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "brand",
+                      "model",
+                      "serial_number"
+                    ]
+                  },
+                  "fault_description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fault_description"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "GET /orders/{id}",
+        "description": "Authenticated, scoped to role",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          }
+        }
+      }
+    },
+    "/orders/{id}/confirm": {
+      "patch": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "PATCH /orders/{id}/confirm",
+        "description": "Staff or manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          }
+        }
+      }
+    },
+    "/orders/{id}/assign": {
+      "patch": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "PATCH /orders/{id}/assign",
+        "description": "Staff or manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "technician_id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "technician_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/orders/{id}/claim": {
+      "patch": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "PATCH /orders/{id}/claim",
+        "description": "Technician",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          }
+        }
+      }
+    },
+    "/orders/{id}/status": {
+      "patch": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "PATCH /orders/{id}/status",
+        "description": "Assigned technician for repairs, staff or manager for delivery",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "example": "Under Repair"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/orders/{id}/cancel": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "POST /orders/{id}/cancel",
+        "description": "Staff, manager or customer for own booking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/orders/{id}/history": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "GET /orders/{id}/history",
+        "description": "Authenticated, scoped to role",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": [
+          "ready"
+        ],
+        "summary": "GET /ready",
+        "description": "Public",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/parts": {
+      "get": {
+        "tags": [
+          "parts"
+        ],
+        "summary": "GET /parts",
+        "description": "Technician, staff or manager",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "parts"
+        ],
+        "summary": "POST /parts",
+        "description": "Manager",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "type": "integer"
+                  },
+                  "unit_price": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "quantity",
+                  "unit_price"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/parts/{id}": {
+      "put": {
+        "tags": [
+          "parts"
+        ],
+        "summary": "PUT /parts/{id}",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "type": "integer"
+                  },
+                  "unit_price": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "quantity",
+                  "unit_price"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/parts/{id}/status": {
+      "patch": {
+        "tags": [
+          "parts"
+        ],
+        "summary": "PATCH /parts/{id}/status",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "is_active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "is_active"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/services": {
+      "get": {
+        "tags": [
+          "services"
+        ],
+        "summary": "GET /services",
+        "description": "Authenticated, scoped to role",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "services"
+        ],
+        "summary": "POST /services",
+        "description": "Manager",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "approx_price": {
+                    "type": "number"
+                  },
+                  "is_active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "approx_price"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/services/{id}": {
+      "put": {
+        "tags": [
+          "services"
+        ],
+        "summary": "PUT /services/{id}",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "approx_price": {
+                    "type": "number"
+                  },
+                  "is_active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "approx_price"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/orders/{id}/notes": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "POST /orders/{id}/notes",
+        "description": "Assigned technician",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "note"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/orders/{id}/parts": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "POST /orders/{id}/parts",
+        "description": "Assigned technician",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "part_id": {
+                    "type": "integer"
+                  },
+                  "quantity": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "part_id",
+                  "quantity"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/orders/{id}/parts/{item}": {
+      "delete": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "DELETE /orders/{id}/parts/{item}",
+        "description": "Assigned technician",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          }
+        }
+      }
+    },
+    "/orders/{id}/services": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "POST /orders/{id}/services",
+        "description": "Assigned technician. Supply service_id or custom_name.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service_id": {
+                    "type": "integer"
+                  },
+                  "custom_name": {
+                    "type": "string"
+                  },
+                  "price": {
+                    "type": "number"
+                  },
+                  "price_note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "price"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/orders/{id}/services/{item}": {
+      "put": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "PUT /orders/{id}/services/{item}",
+        "description": "Assigned technician",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "price": {
+                    "type": "number"
+                  },
+                  "price_note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "price"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "DELETE /orders/{id}/services/{item}",
+        "description": "Assigned technician",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          }
+        }
+      }
+    },
+    "/orders/{id}/invoice": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "POST /orders/{id}/invoice",
+        "description": "Staff or manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          }
+        }
+      }
+    },
+    "/invoices/{id}": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "GET /invoices/{id}",
+        "description": "Customer (own), staff or manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          }
+        }
+      }
+    },
+    "/invoices/{id}/pay": {
+      "patch": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "PATCH /invoices/{id}/pay",
+        "description": "Staff or manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "GET /settings",
+        "description": "Staff or manager",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      }
+    },
+    "/settings/{key}": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "PUT /settings/{key}",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inspection_fee",
+                "booking_expiry_days"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "example": "15"
+                  }
+                },
+                "required": [
+                  "value"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/reports/{type}": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /reports/{type}",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "orders",
+                "stock",
+                "revenue"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/technicians": {
+      "get": {
+        "tags": [
+          "technicians"
+        ],
+        "summary": "GET /technicians",
+        "description": "Staff or manager",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "GET /users",
+        "description": "Manager",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "POST /users",
+        "description": "Manager",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "technician",
+                      "staff"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "email",
+                  "phone",
+                  "role"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "PUT /users/{id}",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "technician",
+                      "staff"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/users/{id}/status": {
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "PATCH /users/{id}/status",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "is_active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "is_active"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/employees": {
+      "get": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "GET /employees",
+        "description": "Manager",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "POST /employees",
+        "description": "Manager",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "technician",
+                      "staff"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "email",
+                  "phone",
+                  "role"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/employees/{id}": {
+      "put": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "PUT /employees/{id}",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "technician",
+                      "staff"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/employees/{id}/status": {
+      "patch": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "PATCH /employees/{id}/status",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "is_active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "is_active"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/customers": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "GET /customers",
+        "description": "Staff or manager",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "POST /customers",
+        "description": "Staff or manager",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "name",
+                  "phone"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/employees/{id}/invite": {
+      "post": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "POST /employees/{id}/invite",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          }
+        }
+      }
+    },
+    "/employees/{id}/activate": {
+      "get": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "GET /employees/{id}/activate",
+        "description": "Public",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signature",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "employees"
+        ],
+        "summary": "POST /employees/{id}/activate",
+        "description": "Public",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signature",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  },
+                  "password_confirmation": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "password",
+                  "password_confirmation"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "409": {
+            "description": "Conflicting state where applicable"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          },
+          "429": {
+            "description": "Rate limit reached"
+          }
+        }
+      }
+    },
+    "/invoices/{id}/pdf": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "GET /invoices/{id}/pdf",
+        "description": "Customer (own), staff or manager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          }
+        }
+      }
+    },
+    "/reports/{type}/pdf": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /reports/{type}/pdf",
+        "description": "Manager",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "orders",
+                "stock",
+                "revenue"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "404": {
+            "description": "Missing or outside scope"
+          },
+          "422": {
+            "description": "Validation or transition rejected"
+          }
+        }
+      }
+    }
+  }
+}

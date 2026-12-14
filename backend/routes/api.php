@@ -29,5 +29,5 @@ require __DIR__.'/users.php';
 
 Route::get('v1/ready', function () {
     Illuminate\Support\Facades\DB::table('users')->exists();
-    return ['status' => 'ready', 'revision' => env('RELEASE_SHA', 'local')];
+    return ['status' => 'ready', 'revision' => is_file(base_path('revision.txt')) ? trim(file_get_contents(base_path('revision.txt'))) : 'local'];
 });
