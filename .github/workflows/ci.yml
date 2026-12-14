@@ -114,8 +114,8 @@ jobs:
       - name: Deploy tested revision
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          SERVICE: ${{ vars.RAILWAY_SERVICE }}
-          URL: ${{ vars.PRODUCTION_URL }}
+          SERVICE: ${{ vars.RAILWAY_SERVICE || 'repair' }}
+          URL: ${{ vars.PRODUCTION_URL || 'https://repair-production-a67017b0.up.railway.app' }}
         run: |
           set -eu
           : "${RAILWAY_TOKEN:?Missing project token}" "${SERVICE:?}" "${URL:?}"
