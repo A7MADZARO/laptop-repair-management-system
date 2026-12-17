@@ -1,0 +1,212 @@
+name: Backend acceptance evidence
+on:
+  push:
+    branches: [review/SCRUM-47-59-80-87-101-backend-20261218]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: testroot
+          MYSQL_DATABASE: repair_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_SMTP: '1'
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: repair_test
+      DB_USERNAME: root
+      DB_PASSWORD: testroot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 289e4de42a95e4aeac11bc7217da2612f93ff268
+          persist-credentials: false
+      - name: Check exact source revision
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = 289e4de42a95e4aeac11bc7217da2612f93ff268
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, mbstring
+      - run: composer install --no-interaction --prefer-dist
+      - name: Run existing backend tests against main
+        run: vendor/bin/phpunit --testdox
+      - name: Verify extra scenarios using an isolated test file
+        run: |
+          cat > tests/Feature/BackendAcceptanceAuditTest.php <<'PHP'
+          <?php
+          
+          use App\Models\User;
+          use Illuminate\Foundation\Testing\RefreshDatabase;
+          use Illuminate\Foundation\Testing\TestCase;
+          use Illuminate\Support\Facades\DB;
+          use Illuminate\Support\Facades\Mail;
+          
+          final class BackendAcceptanceAuditTest extends TestCase
+          {
+              use RefreshDatabase;
+              public function createApplication()
+              {
+                  $app = require __DIR__.'/../../bootstrap/app.php';
+                  $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+                  return $app;
+              }
+          
+              private function actor(string $role): User
+              {
+                  $user = User::create(['name'=>ucfirst($role).' Alvarez','email'=>$role.'@example.test',
+                      'role'=>$role,'is_active'=>true,'email_verified_at'=>now()]);
+                  $this->asUser($user);
+                  return $user;
+              }
+          
+              private function asUser(User $user): void
+              {
+                  $this->app['auth']->forgetGuards();
+                  $this->withToken($user->createToken('test')->plainTextToken);
+              }
+          
+              private function intake(int $customer, string $sn): array
+              {
+                  return ['customer_id'=>$customer, 'fault_description'=>'No power',
+                      'device'=>['brand'=>'Test','model'=>'Notebook','serial_number'=>$sn]];
+              }
+          
+              public function test_scrum_47_phone_only_search_duplicate_and_password_link(): void
+              {
+                  config(['mail.default'=>'array','mail.mailers.array.transport'=>'array','mail.from.address'=>'shop@example.test']);
+                  $this->actor('staff');
+                  $path = '/api/v1/customers';
+                  $first = ['name'=>'Lina','phone'=>'0590000111'];
+                  $id = $this->postJson($path,$first)->assertCreated()->json('data.id');
+                  $this->getJson($path.'?search=0590000111')->assertOk()->assertJsonPath('data.0.id',$id);
+                  $this->postJson($path,$first)->assertOk()->assertJsonPath('data.id',$id);
+                  $this->postJson('/api/v1/orders',$this->intake($id,'DESK-47'))->assertCreated();
+                  $second = ['name'=>'Zaid','phone'=>'0590000222','email'=>'zaid@example.test'];
+                  $id2 = $this->postJson($path,$second)->assertCreated()->json('data.id');
+                  $this->postJson($path,['phone'=>'0592222111']+$second)->assertOk()->assertJsonPath('data.id',$id2);
+                  $this->assertSame(2, User::where('role','customer')->count());
+                  $mail = Mail::mailer()->getSymfonyTransport()->messages();
+                  $this->assertCount(1,$mail);
+                  $body = $mail->first()->getOriginalMessage()->getTextBody();
+                  $pw = ['password'=>'Repair123','password_confirmation'=>'Repair123'];
+                  $this->postJson(substr($body,strpos($body,'http')),$pw)->assertOk();
+                  $this->postJson('/api/v1/auth/login',['email'=>$second['email']]+$pw)->assertOk()->assertJsonPath('user.id',$id2);
+              }
+          
+              public function test_scrum_59_intake_validation_timestamp_unique_number_and_reuse(): void
+              {
+                  $customer = $this->actor('customer');
+                  $this->actor('staff');
+                  $data = $this->intake($customer->id,'DESK-59');
+                  $bad = $data;
+                  unset($bad['fault_description'],$bad['device']['serial_number']);
+                  $this->postJson('/api/v1/orders',$bad)->assertUnprocessable()->assertJsonValidationErrors(['device.serial_number','fault_description']);
+                  $this->assertDatabaseCount('devices',0);
+                  $first = $this->postJson('/api/v1/orders',$data)->assertCreated()->assertJsonPath('data.status','Received')->json('data');
+                  $this->assertNotEmpty($first['received_at']);
+                  $this->assertNotEmpty($first['order_number']);
+                  $this->postJson('/api/v1/orders',$data)->assertConflict()->assertJsonPath('order_number',$first['order_number']);
+                  $this->postJson('/api/v1/orders/'.$first['id'].'/cancel',['reason'=>'Reschedule'])->assertOk();
+                  $second = $this->postJson('/api/v1/orders',$data)->assertCreated()->assertJsonPath('data.device_id',$first['device_id'])->json('data');
+                  $this->assertNotSame($first['order_number'],$second['order_number']);
+                  $this->assertDatabaseCount('devices',1);
+              }
+          
+              public function test_scrum_80_no_email_and_failed_delivery_do_not_undo_status(): void
+              {
+                  $customer = $this->actor('customer');
+                  $this->actor('staff');
+                  $guest = User::create(['name'=>'Guest','phone'=>'0590000999','role'=>'customer','is_active'=>true]);
+                  $guestOrder = $this->postJson('/api/v1/orders',$this->intake($guest->id,'GUEST'))->assertCreated()->json('data.id');
+                  $this->postJson('/api/v1/orders/'.$guestOrder.'/cancel',['reason'=>'Reschedule'])->assertOk();
+                  $this->assertDatabaseCount('email_notifications',0);
+                  $id = $this->postJson('/api/v1/orders',$this->intake($customer->id,'MAIL'))->assertCreated()->json('data.id');
+                  $this->assertDatabaseCount('email_notifications',1);
+                  Mail::shouldReceive('raw')->times(3)->andThrow(new RuntimeException('Offline test transport'));
+                  for ($i=1; $i<=4; $i++) {
+                      $this->artisan('notifications:send')->assertExitCode(0);
+                      $this->assertDatabaseHas('email_notifications',['order_id'=>$id,'attempts'=>min($i,3),'status'=>$i<3?'queued':'failed']);
+                  }
+                  $this->assertDatabaseHas('repair_orders',['id'=>$id,'status'=>'Received']);
+                  $this->assertDatabaseHas('repair_orders',['id'=>$guestOrder,'status'=>'Cancelled']);
+              }
+          
+              public function test_scrum_87_reactivation_and_fee_change_affect_future_invoices_only(): void
+              {
+                  $customer = $this->actor('customer');
+                  $tech = $this->actor('technician');
+                  $manager = $this->actor('manager');
+                  $catalog = '/api/v1/services';
+                  $fields = ['name'=>'Service','approx_price'=>9];
+                  $service = $this->postJson($catalog,$fields)->assertCreated()->json('data.id');
+                  foreach ([false,true] as $active) {
+                      $this->putJson($catalog.'/'.$service,$fields+['is_active'=>$active])->assertOk();
+                      $this->asUser($tech);
+                      $this->getJson($catalog)->assertOk()->assertJsonCount($active?1:0,'data');
+                      $this->asUser($manager);
+                  }
+                  $fee = '/api/v1/settings/inspection_fee';
+                  $this->putJson($fee,['value'=>-1])->assertUnprocessable();
+                  $this->putJson('/api/v1/settings/booking_expiry_days',['value'=>0])->assertUnprocessable();
+                  $this->putJson('/api/v1/settings/booking_expiry_days',['value'=>4])->assertOk();
+                  foreach ([20,25] as $value) {
+                      $this->putJson($fee,['value'=>$value])->assertOk();
+                      $id = $this->postJson('/api/v1/orders',$this->intake($customer->id,'FEE-'.$value))->assertCreated()->json('data.id');
+                      $url = '/api/v1/orders/'.$id;
+                      $this->asUser($tech);
+                      $this->patchJson($url.'/claim')->assertOk();
+                      $this->patchJson($url.'/status',['status'=>'under_diagnosis'])->assertOk();
+                      $this->patchJson($url.'/status',['status'=>'unrepairable'])->assertOk();
+                      $this->asUser($manager);
+                      $invoices[$value] = $this->postJson($url.'/invoice')->assertCreated()->assertJsonPath('data.total_amount',$value.'.00')->json('data.id');
+                  }
+                  foreach ($invoices as $value=>$invoice) {
+                      $this->getJson('/api/v1/invoices/'.$invoice)->assertOk()->assertJsonPath('data.items.0.unit_price',$value.'.00')->assertJsonPath('data.total_amount',$value.'.00');
+                  }
+              }
+          
+              public function test_scrum_101_owner_line_amount_date_status_and_cross_customer_denial(): void
+              {
+                  $owner = $this->actor('customer');
+                  $staff = $this->actor('staff');
+                  $id = $this->postJson('/api/v1/orders',$this->intake($owner->id,'PDF-101'))->assertCreated()->json('data.id');
+                  $this->asUser($owner);
+                  $this->getJson('/api/v1/orders/'.$id)->assertOk()->assertJsonPath('data.invoice',null);
+                  $invoice = DB::table('invoices')->insertGetId(['invoice_number'=>'INV-101','order_id'=>$id,'type'=>'repair',
+                      'total_amount'=>'24.50','issued_by'=>$staff->id,'issued_at'=>'2026-01-02 12:00:00','status'=>'unpaid']);
+                  DB::table('invoice_items')->insert(['invoice_id'=>$invoice,'item_type'=>'part','description'=>'Cable','quantity'=>2,'unit_price'=>'12.25']);
+                  $url = '/api/v1/invoices/'.$invoice;
+                  $this->getJson($url)->assertOk()->assertJsonPath('data.total_amount','24.50')->assertJsonCount(1,'data.items');
+                  foreach (['en'=>'unpaid','ar'=>'غير مدفوعة'] as $lang=>$payment) {
+                      $pdf = $this->withHeader('Accept-Language',$lang)->get($url.'/pdf')->assertOk()->assertHeader('Content-Type','application/pdf')->getContent();
+                      $doc = (new \Smalot\PdfParser\Parser())->parseContent($pdf);
+                      foreach (['INV-101',$payment,'2026-01-02'] as $word) $this->assertStringContainsString($word,$doc->getDetails()['Title']);
+                      foreach (['2026-01-02','Cable','12.25','24.50'] as $word) $this->assertStringContainsString($word,$doc->getText());
+                  }
+                  $this->asUser(User::create(['name'=>'Other','role'=>'customer','is_active'=>true]));
+                  $this->getJson($url)->assertForbidden();
+                  $this->getJson($url.'/pdf')->assertForbidden()->assertHeader('Content-Type','application/json');
+              }
+          }
+          PHP
+          vendor/bin/phpunit --testdox tests/Feature/BackendAcceptanceAuditTest.php
