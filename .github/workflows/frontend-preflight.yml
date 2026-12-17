@@ -1,0 +1,348 @@
+name: Frontend integration preflight (no deployment)
+on:
+  push:
+    branches: [review/SCRUM-44-109-frontend-preflight-20261217]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: testroot
+          MYSQL_DATABASE: repair_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_SMTP: '1'
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: repair_test
+      DB_USERNAME: root
+      DB_PASSWORD: testroot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Back up and simulate all twelve real Git merges locally
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          test "$(git rev-parse origin/main)" = df760dc592fa4a44232bc5babe26e0161ba4c497
+          git bundle create "$RUNNER_TEMP/preflight.bundle" --all
+          git bundle verify "$RUNNER_TEMP/preflight.bundle"
+          git config user.name 'Integration preflight'
+          git config user.email 'preflight@example.test'
+          git switch -c local-frontend-integration origin/main
+          echo 'PR #23 e5ea467899505edb03e62f9173e320a85be90679'
+          git merge --no-ff --no-edit e5ea467899505edb03e62f9173e320a85be90679
+          git merge-base --is-ancestor e5ea467899505edb03e62f9173e320a85be90679 HEAD
+          echo 'PR #24 764afeb75070c23985e2075dbac374b53ef84f00'
+          git merge --no-ff --no-edit 764afeb75070c23985e2075dbac374b53ef84f00
+          git merge-base --is-ancestor 764afeb75070c23985e2075dbac374b53ef84f00 HEAD
+          echo 'PR #25 a381b39663bec0360c2c3e6bcebdfcfee9c21a9a'
+          git merge --no-ff --no-edit a381b39663bec0360c2c3e6bcebdfcfee9c21a9a
+          git merge-base --is-ancestor a381b39663bec0360c2c3e6bcebdfcfee9c21a9a HEAD
+          echo 'PR #26 b6ece4cacad355ea424bb897eb3a7517680000b9'
+          git merge --no-ff --no-edit b6ece4cacad355ea424bb897eb3a7517680000b9
+          git merge-base --is-ancestor b6ece4cacad355ea424bb897eb3a7517680000b9 HEAD
+          echo 'PR #27 abebbac85113ae83ab0641564f98e73f37bf6a4c'
+          git merge --no-ff --no-edit abebbac85113ae83ab0641564f98e73f37bf6a4c
+          git merge-base --is-ancestor abebbac85113ae83ab0641564f98e73f37bf6a4c HEAD
+          echo 'PR #28 d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72'
+          git merge --no-ff --no-edit d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72
+          git merge-base --is-ancestor d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72 HEAD
+          echo 'PR #29 ea2bb588e81d723042a70ec1b64c86932667388b'
+          git merge --no-ff --no-edit ea2bb588e81d723042a70ec1b64c86932667388b
+          git merge-base --is-ancestor ea2bb588e81d723042a70ec1b64c86932667388b HEAD
+          echo 'PR #30 363b704131bc413950903458aec49f186495d319'
+          git merge --no-ff --no-edit 363b704131bc413950903458aec49f186495d319
+          git merge-base --is-ancestor 363b704131bc413950903458aec49f186495d319 HEAD
+          echo 'PR #31 98464da86894dab6065ba8ab2cc3da8898df2ecf'
+          git merge --no-ff --no-edit 98464da86894dab6065ba8ab2cc3da8898df2ecf
+          git merge-base --is-ancestor 98464da86894dab6065ba8ab2cc3da8898df2ecf HEAD
+          echo 'PR #32 92506a6ea03c424ee8880d622bc3cf4c0d12a750'
+          git merge --no-ff --no-edit 92506a6ea03c424ee8880d622bc3cf4c0d12a750
+          git merge-base --is-ancestor 92506a6ea03c424ee8880d622bc3cf4c0d12a750 HEAD
+          echo 'PR #33 11071802edfd35cb9a1317e0f7a16c6da91d51ef'
+          git merge --no-ff --no-edit 11071802edfd35cb9a1317e0f7a16c6da91d51ef
+          git merge-base --is-ancestor 11071802edfd35cb9a1317e0f7a16c6da91d51ef HEAD
+          echo 'PR #34 2ad677ff0fc69a65696134016c6df8d825c87660'
+          git merge --no-ff --no-edit 2ad677ff0fc69a65696134016c6df8d825c87660
+          git merge-base --is-ancestor 2ad677ff0fc69a65696134016c6df8d825c87660 HEAD
+          git diff --check origin/main HEAD
+          git log -12 --oneline --first-parent
+          git rev-parse HEAD
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, mbstring
+      - run: composer install --no-interaction --prefer-dist
+      - run: find app routes database tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: vendor/bin/phpunit
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Back up and simulate all twelve real Git merges locally
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          test "$(git rev-parse origin/main)" = df760dc592fa4a44232bc5babe26e0161ba4c497
+          git bundle create "$RUNNER_TEMP/preflight.bundle" --all
+          git bundle verify "$RUNNER_TEMP/preflight.bundle"
+          git config user.name 'Integration preflight'
+          git config user.email 'preflight@example.test'
+          git switch -c local-frontend-integration origin/main
+          echo 'PR #23 e5ea467899505edb03e62f9173e320a85be90679'
+          git merge --no-ff --no-edit e5ea467899505edb03e62f9173e320a85be90679
+          git merge-base --is-ancestor e5ea467899505edb03e62f9173e320a85be90679 HEAD
+          echo 'PR #24 764afeb75070c23985e2075dbac374b53ef84f00'
+          git merge --no-ff --no-edit 764afeb75070c23985e2075dbac374b53ef84f00
+          git merge-base --is-ancestor 764afeb75070c23985e2075dbac374b53ef84f00 HEAD
+          echo 'PR #25 a381b39663bec0360c2c3e6bcebdfcfee9c21a9a'
+          git merge --no-ff --no-edit a381b39663bec0360c2c3e6bcebdfcfee9c21a9a
+          git merge-base --is-ancestor a381b39663bec0360c2c3e6bcebdfcfee9c21a9a HEAD
+          echo 'PR #26 b6ece4cacad355ea424bb897eb3a7517680000b9'
+          git merge --no-ff --no-edit b6ece4cacad355ea424bb897eb3a7517680000b9
+          git merge-base --is-ancestor b6ece4cacad355ea424bb897eb3a7517680000b9 HEAD
+          echo 'PR #27 abebbac85113ae83ab0641564f98e73f37bf6a4c'
+          git merge --no-ff --no-edit abebbac85113ae83ab0641564f98e73f37bf6a4c
+          git merge-base --is-ancestor abebbac85113ae83ab0641564f98e73f37bf6a4c HEAD
+          echo 'PR #28 d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72'
+          git merge --no-ff --no-edit d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72
+          git merge-base --is-ancestor d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72 HEAD
+          echo 'PR #29 ea2bb588e81d723042a70ec1b64c86932667388b'
+          git merge --no-ff --no-edit ea2bb588e81d723042a70ec1b64c86932667388b
+          git merge-base --is-ancestor ea2bb588e81d723042a70ec1b64c86932667388b HEAD
+          echo 'PR #30 363b704131bc413950903458aec49f186495d319'
+          git merge --no-ff --no-edit 363b704131bc413950903458aec49f186495d319
+          git merge-base --is-ancestor 363b704131bc413950903458aec49f186495d319 HEAD
+          echo 'PR #31 98464da86894dab6065ba8ab2cc3da8898df2ecf'
+          git merge --no-ff --no-edit 98464da86894dab6065ba8ab2cc3da8898df2ecf
+          git merge-base --is-ancestor 98464da86894dab6065ba8ab2cc3da8898df2ecf HEAD
+          echo 'PR #32 92506a6ea03c424ee8880d622bc3cf4c0d12a750'
+          git merge --no-ff --no-edit 92506a6ea03c424ee8880d622bc3cf4c0d12a750
+          git merge-base --is-ancestor 92506a6ea03c424ee8880d622bc3cf4c0d12a750 HEAD
+          echo 'PR #33 11071802edfd35cb9a1317e0f7a16c6da91d51ef'
+          git merge --no-ff --no-edit 11071802edfd35cb9a1317e0f7a16c6da91d51ef
+          git merge-base --is-ancestor 11071802edfd35cb9a1317e0f7a16c6da91d51ef HEAD
+          echo 'PR #34 2ad677ff0fc69a65696134016c6df8d825c87660'
+          git merge --no-ff --no-edit 2ad677ff0fc69a65696134016c6df8d825c87660
+          git merge-base --is-ancestor 2ad677ff0fc69a65696134016c6df8d825c87660 HEAD
+          git diff --check origin/main HEAD
+          git log -12 --oneline --first-parent
+          git rev-parse HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run build
+      - run: npx --yes @biomejs/biome@2.3.8 lint --only=correctness/noUnreachable --only=correctness/noConstAssign src
+      - run: npx --yes prettier@3.6.2 --check package.json ../railway.json
+
+  production:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Back up and simulate all twelve real Git merges locally
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          test "$(git rev-parse origin/main)" = df760dc592fa4a44232bc5babe26e0161ba4c497
+          git bundle create "$RUNNER_TEMP/preflight.bundle" --all
+          git bundle verify "$RUNNER_TEMP/preflight.bundle"
+          git config user.name 'Integration preflight'
+          git config user.email 'preflight@example.test'
+          git switch -c local-frontend-integration origin/main
+          echo 'PR #23 e5ea467899505edb03e62f9173e320a85be90679'
+          git merge --no-ff --no-edit e5ea467899505edb03e62f9173e320a85be90679
+          git merge-base --is-ancestor e5ea467899505edb03e62f9173e320a85be90679 HEAD
+          echo 'PR #24 764afeb75070c23985e2075dbac374b53ef84f00'
+          git merge --no-ff --no-edit 764afeb75070c23985e2075dbac374b53ef84f00
+          git merge-base --is-ancestor 764afeb75070c23985e2075dbac374b53ef84f00 HEAD
+          echo 'PR #25 a381b39663bec0360c2c3e6bcebdfcfee9c21a9a'
+          git merge --no-ff --no-edit a381b39663bec0360c2c3e6bcebdfcfee9c21a9a
+          git merge-base --is-ancestor a381b39663bec0360c2c3e6bcebdfcfee9c21a9a HEAD
+          echo 'PR #26 b6ece4cacad355ea424bb897eb3a7517680000b9'
+          git merge --no-ff --no-edit b6ece4cacad355ea424bb897eb3a7517680000b9
+          git merge-base --is-ancestor b6ece4cacad355ea424bb897eb3a7517680000b9 HEAD
+          echo 'PR #27 abebbac85113ae83ab0641564f98e73f37bf6a4c'
+          git merge --no-ff --no-edit abebbac85113ae83ab0641564f98e73f37bf6a4c
+          git merge-base --is-ancestor abebbac85113ae83ab0641564f98e73f37bf6a4c HEAD
+          echo 'PR #28 d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72'
+          git merge --no-ff --no-edit d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72
+          git merge-base --is-ancestor d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72 HEAD
+          echo 'PR #29 ea2bb588e81d723042a70ec1b64c86932667388b'
+          git merge --no-ff --no-edit ea2bb588e81d723042a70ec1b64c86932667388b
+          git merge-base --is-ancestor ea2bb588e81d723042a70ec1b64c86932667388b HEAD
+          echo 'PR #30 363b704131bc413950903458aec49f186495d319'
+          git merge --no-ff --no-edit 363b704131bc413950903458aec49f186495d319
+          git merge-base --is-ancestor 363b704131bc413950903458aec49f186495d319 HEAD
+          echo 'PR #31 98464da86894dab6065ba8ab2cc3da8898df2ecf'
+          git merge --no-ff --no-edit 98464da86894dab6065ba8ab2cc3da8898df2ecf
+          git merge-base --is-ancestor 98464da86894dab6065ba8ab2cc3da8898df2ecf HEAD
+          echo 'PR #32 92506a6ea03c424ee8880d622bc3cf4c0d12a750'
+          git merge --no-ff --no-edit 92506a6ea03c424ee8880d622bc3cf4c0d12a750
+          git merge-base --is-ancestor 92506a6ea03c424ee8880d622bc3cf4c0d12a750 HEAD
+          echo 'PR #33 11071802edfd35cb9a1317e0f7a16c6da91d51ef'
+          git merge --no-ff --no-edit 11071802edfd35cb9a1317e0f7a16c6da91d51ef
+          git merge-base --is-ancestor 11071802edfd35cb9a1317e0f7a16c6da91d51ef HEAD
+          echo 'PR #34 2ad677ff0fc69a65696134016c6df8d825c87660'
+          git merge --no-ff --no-edit 2ad677ff0fc69a65696134016c6df8d825c87660
+          git merge-base --is-ancestor 2ad677ff0fc69a65696134016c6df8d825c87660 HEAD
+          git diff --check origin/main HEAD
+          git log -12 --oneline --first-parent
+          git rev-parse HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build production container
+        run: docker build -t repair:ci .
+      - name: Start isolated database and production server
+        run: |
+          set -eu
+          docker network create repair
+          export DB_PASSWORD=$(openssl rand -hex 24)
+          export INITIAL_MANAGER_PASSWORD=$(openssl rand -hex 24)
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          docker run -d --network repair --name db -e MYSQL_DATABASE=repair -e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" -e MYSQL_USER=repair -e MYSQL_PASSWORD="$DB_PASSWORD" mysql:8.4
+          for i in {1..60}; do
+            docker exec db mysqladmin ping --protocol=tcp -h 127.0.0.1 --silent && break
+            sleep 2
+          done
+          docker run -d --name web --network repair -p 127.0.0.1:8080:8080 \
+            -e DB_HOST=db -e DB_CONNECTION=mysql -e DB_DATABASE=repair -e DB_USERNAME=repair -e DB_PASSWORD \
+            -e APP_KEY -e APP_URL=http://127.0.0.1:8080 -e INITIAL_MANAGER_EMAIL=manager@example.test \
+            -e INITIAL_MANAGER_PASSWORD -e MAIL_MAILER=array repair:ci
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/api/v1/ready
+          export DEMO_PASSWORD=$(openssl rand -hex 18)
+          echo "::add-mask::$DEMO_PASSWORD"
+          printf %s "$DEMO_PASSWORD" > "$RUNNER_TEMP/repair-password"
+          docker exec -e APP_ENV=testing -e DEMO_PASSWORD web php artisan db:seed --force
+      - name: Validate API documentation and browser round trip
+        run: |
+          npm install --no-save playwright@1.56.1 @apidevtools/swagger-cli@4.0.4
+          npx swagger-cli validate frontend/public/openapi.json
+          google-chrome --version
+          DEMO_PASSWORD="$(cat "$RUNNER_TEMP/repair-password")" node deploy/browser.mjs
+      - if: failure()
+        run: docker logs web
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Back up and simulate all twelve real Git merges locally
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          test "$(git rev-parse origin/main)" = df760dc592fa4a44232bc5babe26e0161ba4c497
+          git bundle create "$RUNNER_TEMP/preflight.bundle" --all
+          git bundle verify "$RUNNER_TEMP/preflight.bundle"
+          git config user.name 'Integration preflight'
+          git config user.email 'preflight@example.test'
+          git switch -c local-frontend-integration origin/main
+          echo 'PR #23 e5ea467899505edb03e62f9173e320a85be90679'
+          git merge --no-ff --no-edit e5ea467899505edb03e62f9173e320a85be90679
+          git merge-base --is-ancestor e5ea467899505edb03e62f9173e320a85be90679 HEAD
+          echo 'PR #24 764afeb75070c23985e2075dbac374b53ef84f00'
+          git merge --no-ff --no-edit 764afeb75070c23985e2075dbac374b53ef84f00
+          git merge-base --is-ancestor 764afeb75070c23985e2075dbac374b53ef84f00 HEAD
+          echo 'PR #25 a381b39663bec0360c2c3e6bcebdfcfee9c21a9a'
+          git merge --no-ff --no-edit a381b39663bec0360c2c3e6bcebdfcfee9c21a9a
+          git merge-base --is-ancestor a381b39663bec0360c2c3e6bcebdfcfee9c21a9a HEAD
+          echo 'PR #26 b6ece4cacad355ea424bb897eb3a7517680000b9'
+          git merge --no-ff --no-edit b6ece4cacad355ea424bb897eb3a7517680000b9
+          git merge-base --is-ancestor b6ece4cacad355ea424bb897eb3a7517680000b9 HEAD
+          echo 'PR #27 abebbac85113ae83ab0641564f98e73f37bf6a4c'
+          git merge --no-ff --no-edit abebbac85113ae83ab0641564f98e73f37bf6a4c
+          git merge-base --is-ancestor abebbac85113ae83ab0641564f98e73f37bf6a4c HEAD
+          echo 'PR #28 d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72'
+          git merge --no-ff --no-edit d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72
+          git merge-base --is-ancestor d08f59d8612f05dc22b48bd1a8b147e8a1b0ac72 HEAD
+          echo 'PR #29 ea2bb588e81d723042a70ec1b64c86932667388b'
+          git merge --no-ff --no-edit ea2bb588e81d723042a70ec1b64c86932667388b
+          git merge-base --is-ancestor ea2bb588e81d723042a70ec1b64c86932667388b HEAD
+          echo 'PR #30 363b704131bc413950903458aec49f186495d319'
+          git merge --no-ff --no-edit 363b704131bc413950903458aec49f186495d319
+          git merge-base --is-ancestor 363b704131bc413950903458aec49f186495d319 HEAD
+          echo 'PR #31 98464da86894dab6065ba8ab2cc3da8898df2ecf'
+          git merge --no-ff --no-edit 98464da86894dab6065ba8ab2cc3da8898df2ecf
+          git merge-base --is-ancestor 98464da86894dab6065ba8ab2cc3da8898df2ecf HEAD
+          echo 'PR #32 92506a6ea03c424ee8880d622bc3cf4c0d12a750'
+          git merge --no-ff --no-edit 92506a6ea03c424ee8880d622bc3cf4c0d12a750
+          git merge-base --is-ancestor 92506a6ea03c424ee8880d622bc3cf4c0d12a750 HEAD
+          echo 'PR #33 11071802edfd35cb9a1317e0f7a16c6da91d51ef'
+          git merge --no-ff --no-edit 11071802edfd35cb9a1317e0f7a16c6da91d51ef
+          git merge-base --is-ancestor 11071802edfd35cb9a1317e0f7a16c6da91d51ef HEAD
+          echo 'PR #34 2ad677ff0fc69a65696134016c6df8d825c87660'
+          git merge --no-ff --no-edit 2ad677ff0fc69a65696134016c6df8d825c87660
+          git merge-base --is-ancestor 2ad677ff0fc69a65696134016c6df8d825c87660 HEAD
+          git diff --check origin/main HEAD
+          git log -12 --oneline --first-parent
+          git rev-parse HEAD
+      - name: Validate and start stack
+        run: |
+          docker compose config --quiet
+          docker compose up --build -d --wait --wait-timeout 300
+      - name: Verify services
+        run: |
+          docker compose ps
+          docker compose exec -T backend php artisan migrate:status
+          curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://localhost:8000/api/v1/health
+          curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://localhost:5173/
+          curl --fail http://localhost:5173/api/v1/health
+          curl --fail http://localhost:8025/api/v1/messages
+          docker compose exec -T scheduler php artisan schedule:list
+      - name: Diagnostics
+        if: always()
+        run: docker compose logs --no-color
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
+  production-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read-only verification of existing production
+        run: |
+          set -eu
+          url=https://repair-production-a67017b0.up.railway.app
+          for path in / /api/v1/health /api/v1/ready /docs.html /openapi.json; do
+            echo "$path"
+            curl -fsS --max-time 30 --retry 2 "$url$path" -o "$RUNNER_TEMP/response"
+            test -s "$RUNNER_TEMP/response"
+          done
+          curl -fsS "$url/api/v1/ready" | jq -e '.revision == "df760dc592fa4a44232bc5babe26e0161ba4c497"'
+          curl -fsS "$url/openapi.json" | jq -e '.openapi'
