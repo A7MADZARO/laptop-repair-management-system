@@ -265,6 +265,48 @@
             "description": "Role, signature or account rejected"
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Save the customer notification language",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "preferred_language"
+                ],
+                "properties": {
+                  "preferred_language": {
+                    "type": "string",
+                    "enum": [
+                      "ar",
+                      "en"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user in data, including preferred_language"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "422": {
+            "description": "Language must be ar or en"
+          }
+        }
       }
     },
     "/auth/logout": {
