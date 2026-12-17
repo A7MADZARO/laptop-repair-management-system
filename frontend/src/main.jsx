@@ -213,20 +213,47 @@ function App() {
       E(e.message);
     }
   }
-  async function load() {
+  const [queueQuery, setQueueQuery] = useState('');
+  const listRequest = React.useRef(0);
+  async function load(query = queueQuery) {
+    if (typeof query !== 'string') query = queueQuery;
+    const request = ++listRequest.current;
     try {
-      const j = await api(page);
+      const path = page === 'orders' && query && (staff || tech) ? 'orders?' + query : page;
+      const j = await api(path);
+      if (request !== listRequest.current) return;
       D(Array.isArray(j.data) ? j.data : j.data?.data || []);
     } catch {
-      D([]);
+      if (request === listRequest.current) D([]);
     }
   }
   useEffect(() => {
     if (user) {
       S(null);
+      if (page !== 'orders') setQueueQuery('');
       load();
     }
+    return () => {
+      listRequest.current++;
+    };
   }, [user, page]);
+  function filterQueue(form) {
+    const params = new URLSearchParams();
+    if (form) {
+      const fields = new FormData(form);
+      const text = String(fields.get('search') || '').trim();
+      if (text) params.set('search', text);
+      if (fields.has('unassigned')) params.set('unassigned', '1');
+    }
+    const query = params.toString();
+    setQueueQuery(query);
+    S(null);
+    D([]);
+    load(query);
+  }
+  useEffect(() => {
+    if (!user) setQueueQuery('');
+  }, [user]);
   async function submit(e, path, method, transform) {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.target));
@@ -472,6 +499,42 @@ function App() {
                 </label>
               ))}
               <button disabled={busy}>{tr('Create order', 'إنشاء طلب')}</button>
+            </form>
+          )}
+          {page === 'orders' && (staff || tech) && (
+            <form
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                filterQueue(e.currentTarget);
+              }}
+              onReset={() => filterQueue(null)}
+            >
+              <label className="field">
+                <span>
+                  {tr(
+                    'Order number, serial or customer phone',
+                    'رقم الطلب أو الرقم التسلسلي أو هاتف العميل',
+                  )}
+                </span>
+                <input
+                  name="search"
+                  type="search"
+                  dir="auto"
+                  defaultValue={new URLSearchParams(queueQuery).get('search') || ''}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  name="unassigned"
+                  defaultChecked={new URLSearchParams(queueQuery).has('unassigned')}
+                  style={{ minHeight: 0 }}
+                />{' '}
+                {tr('Unassigned only', 'الطلبات غير المعيّنة فقط')}
+              </label>
+              <button disabled={busy}>{tr('Search orders', 'بحث في الطلبات')}</button>
+              <button type="reset">{tr('Clear filters', 'مسح الفلاتر')}</button>
             </form>
           )}
           {page === 'parts' && manager && (
@@ -823,6 +886,7 @@ function App() {
               {tech && (
                 <>
                   <button
+                    disabled={selected.status !== 'Received' || !!selected.technician_id}
                     onClick={async () => {
                       try {
                         await api('orders/' + selected.id + '/claim', 'PATCH');
