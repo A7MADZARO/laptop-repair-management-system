@@ -344,7 +344,7 @@ jobs:
            pass('logout and zero browser JavaScript exceptions');
            console.log('FULL REGRESSION PASSED; invoice=75.25; stock=3; main='+process.env.REVISION);
           }finally{await browser.close();}
-                    REGRESSION_SCRIPT
+          REGRESSION_SCRIPT
           DEMO_PASSWORD="$(cat "$RUNNER_TEMP/regression-password")" REVISION=289e4de42a95e4aeac11bc7217da2612f93ff268 node .full-regression.mjs
       - name: Verify deployed revision and endpoints (read only)
         if: always()
