@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
-import { ServiceDesk } from './ServiceDesk';
+import { ServiceDesk, HistoryEntry } from './ServiceDesk';
 import { InvoicePanel } from './InvoicePanel';
 function Assignment({ order, token, tr, onAssign }) {
   const [people, setPeople] = useState(null),
@@ -1309,7 +1309,7 @@ function App() {
                 <ul>
                   {selected.history.map((h) => (
                     <li key={h.id}>
-                      {label(h.from_status)} → {label(h.to_status)} · {h.changed_at}
+                      <HistoryEntry entry={h} user={user} label={label} ar={ar} />
                     </li>
                   ))}
                 </ul>
