@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PartEntry } from './PartEntry';
 import { createRoot } from 'react-dom/client';
+import { ServiceEntry } from './ServiceEntry';
 import './style.css';
 import { ServiceDesk, HistoryEntry } from './ServiceDesk';
 import { InvoicePanel } from './InvoicePanel';
@@ -1368,29 +1369,11 @@ function App() {
                       {...{ api, tr, label, selected, token, load, refreshOrder }}
                     />
                   </form>
-                  <form
-                    onSubmit={(e) =>
-                      submit(e, 'orders/' + selected.id + '/services', 'POST', (v) => ({
-                        custom_name: v.custom_name,
-                        price: Number(v.price),
-                        price_note: v.price_note,
-                      }))
-                    }
-                  >
-                    <label className="field">
-                      <span>{label('custom_name')}</span>
-                      <input name="custom_name" required placeholder={tr('Service', 'الخدمة')} />
-                    </label>
-                    <label className="field">
-                      <span>{label('price')}</span>
-                      <input name="price" type="number" min="0" step=".01" required />
-                    </label>
-                    <label className="field">
-                      <span>{label('price_note')}</span>
-                      <input name="price_note" placeholder={tr('Price note', 'ملاحظة السعر')} />
-                    </label>
-                    <button>{tr('Add service', 'إضافة خدمة')}</button>
-                  </form>
+                  <ServiceEntry
+                    key={selected.id}
+                    orderId={selected.id}
+                    {...{ token, api, refreshOrder, label, tr }}
+                  />
                 </>
               )}
               {!tech && selected.invoice && (
