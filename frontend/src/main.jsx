@@ -997,18 +997,50 @@ function App() {
               <button>{tr('Add service', 'إضافة خدمة')}</button>
             </form>
           )}
-          {!busy && !error && data.length === 0 && (
-            <p className="empty">{tr('No records to display', 'لا توجد سجلات لعرضها')}</p>
-          )}
+          {!busy &&
+            !error &&
+            data.length === 0 &&
+            (page === 'orders' && user.role === 'customer' ? (
+              <div className="empty">
+                <p>{tr('You have no repairs yet.', 'لا توجد طلبات صيانة لديك بعد.')}</p>
+                <button type="button" onClick={() => focusForm('input[name="brand"]')}>
+                  {tr('Book a repair', 'احجز صيانة')}
+                </button>
+              </div>
+            ) : (
+              <p className="empty">{tr('No records to display', 'لا توجد سجلات لعرضها')}</p>
+            ))}
           <section>
             {catalogRows.map((x, i) => (
               <article key={x.id || i}>
                 <strong>{x.order_number || x.name || x.key || x.type || x.status}</strong>
+                {page === 'orders' && user.role === 'customer' && x.device && (
+                  <p style={{ overflowWrap: 'anywhere' }}>
+                    <bdi>
+                      {x.device.brand} {x.device.model}
+                    </bdi>
+                    <br />
+                    {tr('Serial number', 'الرقم التسلسلي')} · <bdi>{x.device.serial_number}</bdi>
+                  </p>
+                )}
                 <dl>
+                  {page === 'orders' && user.role === 'customer' && (
+                    <>
+                      <dt>{tr('Last update', 'آخر تحديث')}</dt>
+                      <dd dir="ltr">{x.updated_at || x.created_at || '—'}</dd>
+                    </>
+                  )}
                   {Object.entries(x)
                     .filter(
                       ([k, v]) =>
-                        v !== null && typeof v !== 'object' && !['password_hash'].includes(k),
+                        v !== null &&
+                        typeof v !== 'object' &&
+                        !['password_hash'].includes(k) &&
+                        !(
+                          user.role === 'customer' &&
+                          page === 'orders' &&
+                          ['device_id', 'updated_at', 'technician_id', 'created_by'].includes(k)
+                        ),
                     )
                     .map(([k, v]) => (
                       <React.Fragment key={k}>
