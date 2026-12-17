@@ -16,7 +16,7 @@ class OrderController {
  public function show(Request $r,int $id){$o=$this->scope($r)->with('invoice')->findOrFail($id);if($r->user()->role!=='customer'){$o->notes=DB::table('order_notes')
    ->join('users','users.id','=','order_notes.technician_id')
    ->where('order_notes.order_id',$id)
-   ->orderBy('order_notes.id')
+   ->orderByDesc('order_notes.created_at')->orderByDesc('order_notes.id')
    ->get(['order_notes.*','users.name as technician_name']);$o->parts=DB::table('order_parts')->where('order_id',$id)->get();$o->services=DB::table('order_services')->where('order_id',$id)->get();}$actor=$r->user();
  $o->allowed_transitions=array_values(array_filter(OrderState::for($o->status)->next(),function($to)use($actor,$o){
    if($to==='Received')return $this->staff($actor);
@@ -57,6 +57,50 @@ class OrderController {
  public function confirm(Request $r,int $id){return $this->change($r,$id,'Received');}
  public function cancel(Request $r,int $id){$r->validate(['reason'=>'required|string|max:2000']);return $this->change($r,$id,'Cancelled');}
  public function status(Request $r,int $id){$v=$r->validate(['status'=>'required|string']);$to=OrderState::normalize($v['status']);abort_if($to==='Cancelled',422,'Use cancellation endpoint');return $this->change($r,$id,$to);}
- private function change(Request $r,int $id,string $to){return DB::transaction(function()use($r,$id,$to){$u=$r->user();$o=$this->scope($r)->lockForUpdate()->findOrFail($id);$from=$o->status;abort_unless(in_array($to,OrderState::for($from)->next(),true),422,'Invalid transition');if($to==='Cancelled'){abort_unless($this->staff($u)||($u->role==='customer'&&$from==='Booked'),403);}elseif(in_array($to,['Received','Delivered'])){abort_unless($this->staff($u),403);if($to==='Delivered')abort_unless($o->invoice()->where('status','paid')->exists(),409,'Invoice unpaid');}else abort_unless($u->role==='technician'&&(int)$o->technician_id===(int)$u->id,403);$o->status=$to;$o->updated_at=now();if($to==='Received')$o->received_at=now();if($to==='Cancelled')$o->cancel_reason=$r->reason;$o->save();event(new OrderStatusChanged($o,$from,$u->id));return ['data'=>$o];});}
+ private function change(Request $r, int $id, string $to)
+ {
+   return DB::transaction(function () use ($r, $id, $to) {
+     $actor = $r->user();
+     // Assignment is checked while holding the write lock. List and detail
+     // reads keep their existing visibility rules, including customer scope.
+     $technician = $actor->role === 'technician';
+     $query = $technician ? RepairOrder::query() : $this->scope($r);
+     $order = $query->lockForUpdate()->findOrFail($id);
+     $assigned = $technician && (int)$order->technician_id === (int)$actor->id;
+     if ($technician && !$assigned) {
+       return response()->json([
+         'message' => 'You are not allowed to perform this action',
+         'code' => 'FORBIDDEN',
+       ], 403);
+     }
+
+     $from = $order->status;
+     if (!in_array($to, OrderState::for($from)->next(), true)) {
+       return response()->json([
+         'message' => 'Status change not allowed',
+         'code' => 'INVALID_TRANSITION',
+         'errors' => ['status' => ["$from cannot change to $to"]],
+       ], 422);
+     }
+     if ($to === 'Cancelled') {
+       abort_unless($this->staff($actor) || ($actor->role === 'customer' && $from === 'Booked'), 403);
+       $order->cancel_reason = $r->reason;
+     } elseif ($to === 'Received' || $to === 'Delivered') {
+       abort_unless($this->staff($actor), 403);
+       if ($to === 'Delivered') {
+         abort_unless($order->invoice()->where('status', 'paid')->exists(), 409, 'Invoice unpaid');
+       } else {
+         $order->received_at = now();
+       }
+     } else {
+       abort_unless($assigned, 403);
+     }
+     $order->status = $to;
+     $order->updated_at = now();
+     $order->save();
+     event(new OrderStatusChanged($order, $from, $actor->id));
+     return ['data'=>$order];
+   });
+ }
  public function history(Request $r,int $id){$this->scope($r)->findOrFail($id);return ['data'=>OrderStatusHistory::where('order_id',$id)->orderBy('changed_at')->get()];}
 }
