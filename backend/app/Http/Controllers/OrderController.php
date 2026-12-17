@@ -47,7 +47,17 @@ class OrderController {
        'order_number' => $open->order_number,
      ], 409);
    }
-   abort_if($open !== null, 409, 'Device already has an open order');
+   // Only the owner reaches this branch. The serial ownership check above
+   // must run before returning a number or link for an existing booking.
+   if ($open) {
+     return response()->json([
+       'message' => 'This device already has an open order',
+       'code' => 'DEVICE_HAS_OPEN_ORDER',
+       'errors' => ['open_order_number' => [$open->order_number]],
+       'order_number' => $open->order_number,
+       'order_url' => '/api/v1/orders/'.$open->id,
+     ], 409);
+   }
    $online=$u->role==='customer';$o=RepairOrder::create(['order_number'=>'RO-'.Str::uuid(),'device_id'=>$d->id,'created_by'=>$u->id,'status'=>$online?'Booked':'Received','source'=>$online?'online':'walk_in','fault_description'=>$v['fault_description'],'received_at'=>$online?null:now()]);event(new OrderStatusChanged($o,null,$u->id));return response()->json(['data'=>$o],201);}, 3);}
  public function assign(Request $r,int $id){abort_unless($this->staff($r->user()),403);$v=$r->validate(['technician_id'=>'required|integer|exists:users,id']);abort_unless(User::where('id',$v['technician_id'])->where('role','technician')->where('is_active',true)->exists(),422,'Select an active technician');return DB::transaction(function()use($id,$v){$o=RepairOrder::lockForUpdate()->findOrFail($id);abort_if($o->status==='Booked',409,'Confirm the booking before assigning a technician');abort_if(in_array($o->status,['Delivered','Cancelled']),409,'This order is closed');$o->update($v);return ['data'=>$o];});}
  public function claim(Request $r,int $id){abort_unless($r->user()->role==='technician',403);return DB::transaction(function()use($r,$id){$o=RepairOrder::lockForUpdate()->findOrFail($id);
