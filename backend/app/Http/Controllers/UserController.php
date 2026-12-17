@@ -16,5 +16,30 @@ class UserController {
  public function editEmployee(Request $r,int $id){$this->manager($r);$u=User::whereIn('role',['staff','technician'])->findOrFail($id);$v=$r->validate(['name'=>'sometimes|required|string|max:255','phone'=>'sometimes|required|string|max:30','role'=>'sometimes|in:staff,technician']);$u->update($v);return ['data'=>$u];}
  public function status(Request $r,int $id){$this->manager($r);$v=$r->validate(['is_active'=>'required|boolean']);return DB::transaction(function()use($id,$v){$u=User::whereIn('role',['staff','technician'])->lockForUpdate()->findOrFail($id);$u->update($v);if(!$v['is_active'])$u->tokens()->delete();return ['data'=>$u];});}
  public function customers(Request $r){$this->staff($r);$q=User::where('role','customer');if($r->filled('search')){$s='%'.$r->search.'%';$q->where(fn($x)=>$x->where('name','like',$s)->orWhere('phone','like',$s)->orWhere('email','like',$s));}return $q->paginate(20);}
- public function createCustomer(Request $r){$this->staff($r);$v=$r->validate(['name'=>'required|string|max:255','phone'=>'required|string|max:30','email'=>'nullable|email|unique:users,email']);return response()->json(['data'=>User::create($v+['role'=>'customer','is_active'=>true])],201);}
+ public function createCustomer(Request $r){
+   $this->staff($r);
+   $v = $r->validate(['name'=>'required|string|max:255','phone'=>'required|string|max:30','email'=>'nullable|email|max:255']);
+   return DB::transaction(function () use ($v) {
+     $matches = User::where(function ($query) use ($v) {
+       $query->where('role', 'customer')->where('phone', $v['phone']);
+     });
+     if (!empty($v['email'])) {
+       $matches->orWhere('email', $v['email']);
+     }
+     $users = $matches->lockForUpdate()->get();
+     abort_if($users->contains(fn($u) => $u->role !== 'customer'), 422, 'Email unavailable.');
+     abort_if($users->count() > 1, 409, 'Multiple customers match. Check phone and email.');
+     if ($users->isNotEmpty()) {
+       return response()->json(['data' => $users->first()], 200);
+     }
+
+     $customer = User::create($v + ['role'=>'customer','is_active'=>true]);
+     if ($customer->email) {
+       $url = \Illuminate\Support\Facades\URL::temporarySignedRoute('customer.activate', now()->addDay(), ['id'=>$customer->id]);
+       \Illuminate\Support\Facades\Mail::raw('Set your password: '.$url,
+         fn($message) => $message->to($customer->email)->subject('Activate your customer account'));
+     }
+     return response()->json(['data'=>$customer], 201);
+   }, 3);
+ }
 }
