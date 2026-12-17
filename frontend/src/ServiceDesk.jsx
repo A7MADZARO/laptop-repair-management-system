@@ -44,6 +44,18 @@ export function ServiceDesk({ar, user, token, book, login, label}) {
     <div className="service-grid">{filtered.map(([icon,en,arabic,desc,descAr])=><div className="service-tile" key={en}><span className="service-icon" aria-hidden="true">{icon}</span><h3>{t(en,arabic)}</h3><p>{t(desc,descAr)}</p>{user?.role!=='technician'&&<button type="button" onClick={()=>book(t(en,arabic))}>{t('Request service','اطلب الخدمة')} <span aria-hidden="true">{ar?'←':'→'}</span></button>}</div>)}</div>
     {!filtered.length&&<p>{t('No services match this search.','ما في خدمات مطابقة للبحث.')}</p>}</>:<div className="tracking">
     <form onSubmit={track}><label className="field"><span>{t('Repair order number','رقم طلب الصيانة')}</span><input dir="ltr" value={number} onChange={e=>setNumber(e.target.value)} placeholder="RO-…" required={!!user}/></label><button disabled={loading}>{loading?t('Searching…','جاري البحث…'):user?t('Show history','عرض سجل الطلب'):t('Sign in to track','سجّل الدخول للتتبّع')}</button></form>
-    {message&&<p role="alert">{message}</p>}{result&&<div className="track-result"><h3>{result.order.device?.model||t('Repair order','طلب صيانة')} · {label(result.order.status)}</h3><small dir="ltr">{result.order.order_number}</small><ol>{result.history.map((h,i)=><li key={h.id??i}><strong>{label(h.to_status)}</strong><time>{h.changed_at}</time></li>)}</ol>{!result.history.length&&<p>{t('No status changes recorded.','ما في تغييرات مسجّلة بعد.')}</p>}</div>}</div>}
+    {message&&<p role="alert">{message}</p>}{result&&<div className="track-result"><h3>{result.order.device?.model||t('Repair order','طلب صيانة')} · {label(result.order.status)}</h3><small dir="ltr">{result.order.order_number}</small><ol>{result.history.map((h,i)=><li key={h.id??i}><HistoryEntry entry={h} user={user} label={label} ar={ar}/></li>)}</ol>{!result.history.length&&<p>{t('No status changes recorded.','ما في تغييرات مسجّلة بعد.')}</p>}</div>}</div>}
   </div>;
+}
+
+export function HistoryEntry({entry,user,label,ar}){
+ const id=entry.changed_by;
+ const actor=entry.changed_by_name||entry.actor?.name||entry.changed_by?.name||
+ (id==null?(ar?'النظام':'System'):Number(id)===Number(user?.id)?user.name:
+ (ar?'المستخدم':'User')+' #'+id);
+ return <>
+ <strong>{entry.from_status&&<>{label(entry.from_status)} {ar?'←':'→'} </>}{label(entry.to_status)}</strong>
+ <span> · {actor} · </span>
+ <time dir="ltr">{entry.changed_at}</time>
+ </>;
 }
