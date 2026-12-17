@@ -28,17 +28,8 @@ final class InvoiceIssueDateTest extends TestCase
     private function assertPdfText(string $pdf, string $expected): void
     {
         $this->assertStringStartsWith('%PDF-', $pdf);
-        // mPDF stores the visible page text in deflated PDF streams.
-        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $matches);
-        foreach ($matches[1] as $stream) {
-            $content = @gzuncompress($stream) ?: $stream;
-            if (str_contains($content, 'BT') &&
-                str_contains(str_replace("\0", '', $content), $expected)) {
-                $this->addToAssertionCount(1);
-                return;
-            }
-        }
-        $this->fail("Missing text in PDF page: ".$expected);
+        $document = (new \Smalot\PdfParser\Parser())->parseContent($pdf);
+        $this->assertStringContainsString($expected, $document->getText());
     }
 
     public function test_owner_downloads_original_issue_date_in_both_languages(): void
@@ -65,7 +56,7 @@ final class InvoiceIssueDateTest extends TestCase
             $response->assertOk()->assertHeader('Content-Type','application/pdf');
             $pdf = $response->getContent();
             $this->assertPdfText($pdf, '2025-03-17');
-            $this->assertStringContainsString(mb_convert_encoding($label,'UTF-16BE','UTF-8'), $pdf);
+            $this->assertStringContainsString($label, (new \Smalot\PdfParser\Parser())->parseContent($pdf)->getDetails()['Title']);
         }
         $other = User::create(['name'=>'Other','role'=>'customer','is_active'=>true,'email_verified_at'=>now()]);
         $this->app['auth']->forgetGuards();
