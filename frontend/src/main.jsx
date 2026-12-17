@@ -82,6 +82,54 @@ function App() {
     [selected, S] = useState(null),
     [register, R] = useState(false),
     [notice, N] = useState('');
+  const [verificationEmail, setVerificationEmail] = useState('');
+  const [recovering, setRecovering] = useState(false);
+  async function resendVerification(e) {
+    e.preventDefault();
+    E('');
+    N('');
+    B(true);
+    try {
+      const response = await fetch('/api/v1/auth/resend-verification', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'Accept-Language': ar ? 'ar' : 'en',
+        },
+        body: JSON.stringify({ email: verificationEmail.trim() }),
+      });
+      if (response.status === 429)
+        return E(
+          tr('Please wait before requesting another link.', 'انتظر قليلًا قبل طلب رابط آخر.'),
+        );
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
+        throw Error();
+      N(
+        tr(
+          'If this account needs verification, check your inbox for a new link.',
+          'إذا كان الحساب بحاجة للتأكيد، راجع بريدك للحصول على رابط جديد.',
+        ),
+      );
+      setRecovering(false);
+    } catch {
+      E(
+        tr(
+          'Could not request a new link. Try again later or contact the shop.',
+          'تعذّر طلب رابط جديد. حاول لاحقًا أو تواصل مع المحل.',
+        ),
+      );
+    } finally {
+      B(false);
+    }
+  }
+  function openRecovery(email) {
+    setVerificationEmail(email || '');
+    R(false);
+    E('');
+    N('');
+    setRecovering(true);
+  }
   useEffect(() => {
     document.documentElement.lang = ar ? 'ar' : 'en';
     document.documentElement.dir = ar ? 'rtl' : 'ltr';
@@ -179,7 +227,23 @@ function App() {
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
       const j = res.status === 204 ? {} : await res.json();
-      if (!res.ok) throw Error(j.message || 'Request failed');
+      if (!res.ok) {
+        const duplicate =
+          path === 'auth/register' &&
+          (res.status === 409 ||
+            (res.status === 422 &&
+              /taken|already|registered|unique|مستخدم|مسجل/i.test(
+                String(j.errors?.email || j.message),
+              )));
+        throw Error(
+          duplicate
+            ? tr(
+                'This email is already registered. Sign in or request a new link.',
+                'البريد مسجّل مسبقًا. سجّل الدخول أو اطلب رابطًا جديدًا.',
+              )
+            : j.message || 'Request failed',
+        );
+      }
       return j;
     } catch (e) {
       E(e.message);
@@ -296,16 +360,43 @@ function App() {
       {notice && <p role="status">{notice}</p>}
       {!user && desk}
       {!user ? (
-        register ? (
+        recovering ? (
+          <form onSubmit={resendVerification}>
+            <h2>{tr('Verify your email', 'تأكيد البريد الإلكتروني')}</h2>
+            <p>
+              {tr(
+                'Expired or missing link? Enter the email you registered with.',
+                'انتهت صلاحية الرابط أو لم يصلك؟ أدخل البريد الذي سجّلت به.',
+              )}
+            </p>
+            <label className="field">
+              <span>{label('email')}</span>
+              <input
+                required
+                type="email"
+                autoComplete="email"
+                value={verificationEmail}
+                onChange={(e) => setVerificationEmail(e.target.value)}
+              />
+            </label>
+            <button disabled={busy}>{tr('Send new link', 'إرسال رابط جديد')}</button>
+            <button
+              type="button"
+              onClick={() => {
+                setRecovering(false);
+                E('');
+              }}
+            >
+              {tr('Back to sign in', 'العودة لتسجيل الدخول')}
+            </button>
+          </form>
+        ) : register ? (
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                const j = await api(
-                  'auth/register',
-                  'POST',
-                  Object.fromEntries(new FormData(e.target)),
-                );
+                setVerificationEmail(e.currentTarget.elements.email.value);
+                await api('auth/register', 'POST', Object.fromEntries(new FormData(e.target)));
                 N(
                   tr(
                     'Registration successful. Check your email.',
@@ -331,6 +422,12 @@ function App() {
             <button>{tr('Register', 'إنشاء حساب')}</button>
             <button type="button" onClick={() => R(false)}>
               {tr('Back', 'رجوع')}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => openRecovery(e.currentTarget.form.elements.email.value)}
+            >
+              {tr('Resend verification link', 'إعادة إرسال رابط التحقق')}
             </button>
           </form>
         ) : (
@@ -373,6 +470,14 @@ function App() {
             <button disabled={busy}>{tr('Login', 'دخول')}</button>
             <button type="button" onClick={() => R(true)}>
               {tr('Register', 'إنشاء حساب')}
+            </button>
+            <button
+              type="button"
+              onClick={(e) =>
+                openRecovery(e.currentTarget.form.elements.email.value || verificationEmail)
+              }
+            >
+              {tr('Resend verification link', 'إعادة إرسال رابط التحقق')}
             </button>
           </form>
         )
