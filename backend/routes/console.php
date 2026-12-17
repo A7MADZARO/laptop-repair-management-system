@@ -23,7 +23,24 @@ Artisan::command('notifications:send',function(){
  $u=DB::table('users')->find($n->user_id);$o=DB::table('repair_orders')->find($n->order_id);
  $attempt=$n->attempts+1;
  try{if(!$u?->email||!$o)throw new RuntimeException('Missing recipient or order');
- Mail::raw('Your repair order '.$o->order_number.' has been updated. Sign in to view its history.',fn($m)=>$m->to($u->email)->subject('Repair order update'));
+ // Legacy queued rows predate the status snapshot.
+ $state = \App\Domain\OrderState::normalize($n->order_status ?? $o->status);
+ $number = $o->order_number;
+ if ($u->preferred_language === 'ar') {
+   $label = match ($state) {
+     'Booked' => 'تم الحجز', 'Received' => 'تم الاستلام',
+     'Under Diagnosis' => 'قيد الفحص', 'Waiting for Part' => 'بانتظار قطعة',
+     'Under Repair' => 'قيد الصيانة', 'Ready' => 'جاهز للاستلام',
+     'Unrepairable' => 'غير قابل للإصلاح', 'Delivered' => 'تم التسليم',
+     'Cancelled' => 'ملغي', default => $state,
+   };
+   $subject = "تحديث طلب الصيانة $number";
+   $body = "حالة طلب الصيانة $number هي $label.";
+ } else {
+   $subject = "Repair order update: $number";
+   $body = "Repair order $number is now $state.";
+ }
+ Mail::raw($body, fn($m) => $m->to($u->email)->subject($subject));
  DB::table('email_notifications')->where('id',$n->id)->update(['status'=>'sent','attempts'=>$attempt,'sent_at'=>now()]);
  }catch(Throwable $e){DB::table('email_notifications')->where('id',$n->id)->update(['attempts'=>$attempt,'status'=>$attempt>=3?'failed':'queued']);report($e);}
  });

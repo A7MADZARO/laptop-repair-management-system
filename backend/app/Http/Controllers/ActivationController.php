@@ -20,8 +20,9 @@ class ActivationController {
  public function activate(Request $r,int $id){
  abort_unless($r->hasValidSignature(),403);
  $v=$r->validate(['password'=>'required|string|min:8|confirmed']);
- DB::transaction(function()use($id,$v){
- $u=User::whereIn('role',['staff','technician'])->lockForUpdate()->findOrFail($id);
+ $roles = $r->routeIs('customer.activate.submit') ? ['customer'] : ['staff','technician'];
+ DB::transaction(function()use($id,$v,$roles){
+ $u=User::whereIn('role',$roles)->lockForUpdate()->findOrFail($id);
  abort_unless($u->is_active&&!$u->password_hash,409);
  $u->update(['password_hash'=>Hash::make($v['password']),'email_verified_at'=>now()]);
  });
