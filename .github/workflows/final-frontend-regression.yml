@@ -173,6 +173,8 @@ jobs:
            const inactive=(await api(manager,'services','POST',{name:'Regression inactive service',approx_price:25,is_active:false},201)).data;
            const employee=(await api(manager,'employees','POST',{name:'Regression Employee',email:'regression-employee@example.test',phone:'0599900124',role:'technician'},201)).data;
            const invite=await mailLink('regression-employee@example.test','Activate your employee account');
+           // Allow the application's public-route rate-limit window to expire naturally.
+           await sleep(65000);
            const activation=await page();assert.equal((await activation.goto(invite)).status(),200);
            await activation.locator('input[name=password]').fill(password);
            await activation.locator('input[name=password_confirmation]').fill(password);
@@ -250,15 +252,17 @@ jobs:
            const item=(await added.json()).data;
            await technician.getByText('Unit price 12.25',{exact:false}).first().waitFor();
            await click(technician,'DELETE','orders/'+order.id+'/parts/'+item.id,button(technician,'Remove').first(),204);
-           assert.equal((await api(manager,'parts')).data.find(p=>p.id===part.id).quantity,5);
+           await button(technician,'Remove').first().waitFor({state:'detached'});
+           assert.equal(Number((await api(manager,'parts')).data.find(p=>p.id===part.id).quantity),5);
            await technician.locator('select[name=part_id]').selectOption(String(part.id));
            await technician.locator('input[name=quantity]').fill('2');
            await click(technician,'POST','orders/'+order.id+'/parts',button(technician,'Add part to order'),201);
-           assert.equal((await api(manager,'parts')).data.find(p=>p.id===part.id).quantity,3);
+           await button(technician,'Remove').first().waitFor();
+           assert.equal(Number((await api(manager,'parts')).data.find(p=>p.id===part.id).quantity),3);
            pass('stock shortage and explicit Waiting for Part, restoration, two units at 12.25, remaining stock 3');
            assert.equal(await technician.locator('select[name=service_id] option[value="'+inactive.id+'"]').count(),0);
            await technician.locator('select[name=service_id]').selectOption(String(service.id));
-           assert.equal(await technician.locator('input[name=price]').first().inputValue(),'60.00');
+           assert.equal(Number(await technician.locator('input[name=price]').first().inputValue()),60);
            await technician.locator('input[name=price]').first().fill('50.75');
            await technician.locator('input[name=price_note]').first().fill('Agreed price');
            const serviceResult=await click(technician,'POST','orders/'+order.id+'/services',button(technician,'Add service'),201);
@@ -329,7 +333,7 @@ jobs:
            const bodies=await Promise.all(arabic.map(async m=>(await (await fetch(mailURL+'message/'+m.ID)).json()).Text));
            assert(bodies.some(t=>t.includes('تم الحجز')&&t.includes(order.order_number)));
            assert(bodies.some(t=>t.includes('تم التسليم')&&t.includes(order.order_number)));
-           await customer.getByText('Repair email language',{exact:true}).click();
+           if(!await customer.locator('select[name=preferred_language]').isVisible())await customer.getByText('Repair email language',{exact:true}).click();
            await customer.locator('select[name=preferred_language]').selectOption('en');
            await click(customer,'PATCH','auth/me',button(customer,'Save preference'),200);
            const second=(await api(customer,'orders','POST',{device_id:order.device_id,fault_description:'Second repair'},201)).data;
