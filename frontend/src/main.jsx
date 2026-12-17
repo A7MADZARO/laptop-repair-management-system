@@ -820,6 +820,34 @@ function App() {
                     )}
                 </>
               )}
+              {(staff || tech) && (
+                <div aria-label={tr('Diagnosis notes', 'ملاحظات التشخيص')}>
+                  <h4>{tr('Diagnosis notes', 'ملاحظات التشخيص')}</h4>
+                  {selected.notes?.length ? (
+                    <ol>
+                      {selected.notes.map((note) => {
+                        const author =
+                          note.technician?.name ||
+                          note.technician_name ||
+                          (Number(note.technician_id) === Number(user.id) ? user.name : null) ||
+                          (note.technician_id
+                            ? tr('Technician', 'الفنّي') + ' #' + note.technician_id
+                            : tr('Unknown technician', 'فنّي غير معروف'));
+                        return (
+                          <li key={note.id}>
+                            <strong>{author}</strong> · <time dir="ltr">{note.created_at}</time>
+                            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                              {note.note}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : (
+                    <p>{tr('No diagnosis notes yet.', 'لا توجد ملاحظات تشخيص بعد.')}</p>
+                  )}
+                </div>
+              )}
               {tech && (
                 <>
                   <button
@@ -833,13 +861,21 @@ function App() {
                   >
                     {tr('Claim', 'استلام الطلب')}
                   </button>
-                  <form onSubmit={(e) => submit(e, 'orders/' + selected.id + '/notes', 'POST')}>
-                    <label className="field">
-                      <span>{label('note')}</span>
-                      <input name="note" required />
-                    </label>
-                    <button>{tr('Add note', 'إضافة ملاحظة')}</button>
-                  </form>
+                  {editableCharges && (
+                    <form
+                      onSubmit={(e) =>
+                        submit(e, 'orders/' + selected.id + '/notes', 'POST', (v) => ({
+                          note: v.note.trim(),
+                        }))
+                      }
+                    >
+                      <label className="field">
+                        <span>{label('note')}</span>
+                        <input name="note" required maxLength={5000} pattern=".*\S.*" />
+                      </label>
+                      <button>{tr('Add note', 'إضافة ملاحظة')}</button>
+                    </form>
+                  )}
                 </>
               )}
               {nextStatuses.length > 0 && (
