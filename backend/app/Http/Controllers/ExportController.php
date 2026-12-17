@@ -10,14 +10,16 @@ class ExportController {
  foreach($headers as $h)$html.='<th>'.$e($h).'</th>';
  $html.='</tr></thead><tbody>';
  foreach($rows as $row){$html.='<tr>';foreach($row as $v)$html.='<td>'.$e($v).'</td>';$html.='</tr>';}
- $pdf=new Mpdf(['format'=>'A4','default_font'=>'dejavusans','tempDir'=>sys_get_temp_dir().'/repair-mpdf']);$pdf->SetDirectionality($ar?'rtl':'ltr');$pdf->WriteHTML($html.'</tbody></table></html>');
+ $pdf=new Mpdf(['format'=>'A4','default_font'=>'dejavusans','tempDir'=>sys_get_temp_dir().'/repair-mpdf']);$pdf->SetTitle($title);$pdf->SetDirectionality($ar?'rtl':'ltr');$pdf->WriteHTML($html.'</tbody></table></html>');
  return response($pdf->Output('', 'S'),200,['Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="'.$filename.'"']);
  }
  public function invoice(Request $r,int $id){
  $i=(new InvoiceController())->show($r,$id)['data'];
  $rows=[];foreach($i->items as $line)$rows[]=[$line->description,$line->quantity,$line->unit_price,number_format($line->quantity*$line->unit_price,2)];
  $ar=$r->getPreferredLanguage(['en','ar'])==='ar';$rows[]=[$ar?'المجموع':'Total','','',$i->total_amount];
- return $this->pdf(($ar?'فاتورة ':'Invoice ').$i->invoice_number.' | '.($ar?($i->status==='paid'?'مدفوعة':'غير مدفوعة'):$i->status),$ar?['الوصف','الكمية','سعر الوحدة','المبلغ']:['Description','Quantity','Unit price','Amount'],$rows,'invoice-'.$id.'.pdf',$ar);
+ $issued = substr($i->issued_at, 0, 10);
+ $dateLabel = $ar ? 'تاريخ الإصدار' : 'Issue date';
+ return $this->pdf(($ar?'فاتورة ':'Invoice ').$i->invoice_number.' | '.($ar?($i->status==='paid'?'مدفوعة':'غير مدفوعة'):$i->status).' | '.$dateLabel.': '.$issued,$ar?['الوصف','الكمية','سعر الوحدة','المبلغ']:['Description','Quantity','Unit price','Amount'],$rows,'invoice-'.$id.'.pdf',$ar);
  }
  public function report(Request $r,string $type){
  $data=(new InvoiceController())->report($r,$type)['data'];
