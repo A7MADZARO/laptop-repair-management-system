@@ -44,4 +44,47 @@ final class EmployeeInvitationTest extends TestCase
         }
         $this->assertCount(2, Mail::mailer()->getSymfonyTransport()->messages());
     }
+
+    public function test_manager_filters_employees_and_keeps_order_history_when_deactivating(): void
+    {
+        $manager = $this->login('manager');
+        $staff = $this->login('staff');
+        $customer = User::create(['name'=>'Owner','role'=>'customer','is_active'=>true]);
+        $id = $this->postJson('/api/v1/orders', [
+            'customer_id'=>$customer->id, 'fault_description'=>'Screen',
+            'device'=>['brand'=>'Dell','model'=>'Latitude','serial_number'=>'EMP-48'],
+        ])->assertCreated()->json('data.id');
+        $url = '/api/v1/orders/'.$id;
+        $this->getJson('/api/v1/users')->assertForbidden();
+        $tech = $this->login('technician');
+        $this->getJson('/api/v1/employees')->assertForbidden();
+        $this->patchJson('/api/v1/users/'.$staff->id.'/status',['is_active'=>false])->assertForbidden();
+        $number = $this->patchJson($url.'/claim')->assertOk()->json('data.order_number');
+        $this->patchJson($url.'/status',['status'=>'under_diagnosis'])->assertOk();
+        $this->postJson($url.'/notes',['note'=>'Display checked'])->assertCreated();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($manager->createToken('test')->plainTextToken);
+
+        $this->getJson('/api/v1/users?role=technician&is_active=1')
+            ->assertOk()->assertJsonCount(1,'data')->assertJsonPath('data.0.id',$tech->id)
+            ->assertJsonPath('data.0.open_order_numbers.0',$number)
+            ->assertJsonPath('meta.total',1);
+        $this->getJson('/api/v1/employees?role=staff')->assertJsonPath('data.0.id',$staff->id)
+            ->assertJsonCount(1,'data')->assertJsonMissingPath('data.0.deactivation_warning');
+        $this->getJson('/api/v1/users?per_page=1&page=2')->assertJsonPath('meta.total',2)
+            ->assertJsonPath('meta.current_page',2)->assertJsonCount(1,'data');
+        $this->getJson('/api/v1/users?role=customer')->assertUnprocessable();
+        $endpoint = '/api/v1/users/'.$tech->id.'/status';
+        $this->patchJson($endpoint,['is_active'=>false])->assertOk();
+        $this->assertSame(0, $tech->tokens()->count());
+        $this->getJson('/api/v1/users?is_active=false')->assertJsonCount(1,'data')
+            ->assertJsonPath('data.0.id',$tech->id);
+        $this->getJson('/api/v1/users?role=technician&is_active=1')->assertJsonCount(0,'data');
+        $this->getJson($url)->assertJsonPath('data.technician_id',$tech->id)
+            ->assertJsonPath('data.notes.0.note','Display checked')
+            ->assertJsonPath('data.notes.0.technician_name',$tech->name);
+        $this->patchJson($endpoint,['is_active'=>true])->assertOk();
+        $this->getJson('/api/v1/employees?role=technician&is_active=true')
+            ->assertJsonPath('data.0.id',$tech->id);
+    }
 }
