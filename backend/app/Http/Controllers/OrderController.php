@@ -10,7 +10,11 @@ class OrderController {
  private function staff($u):bool{return in_array($u->role,['staff','manager'],true);}
  private function scope(Request $r){$q=RepairOrder::query()->with('device');$u=$r->user();if($u->role==='customer')$q->whereHas('device',fn($d)=>$d->where('customer_id',$u->id));if($u->role==='technician')$q->where(fn($x)=>$x->where('technician_id',$u->id)->orWhere(fn($y)=>$y->whereNull('technician_id')->where('status','Received')));return $q;}
  public function index(Request $r){$q=$this->scope($r);if($r->filled('status'))$q->where('status',OrderState::normalize($r->status));if($r->filled('technician_id'))$q->where('technician_id',$r->integer('technician_id'));if($r->filled('search')){$term='%'.$r->search.'%';$q->where(fn($x)=>$x->where('order_number','like',$term)->orWhereHas('device',fn($d)=>$d->where('serial_number','like',$term)->orWhere('brand','like',$term)->orWhere('model','like',$term)));}if($r->boolean('unassigned'))$q->whereNull('technician_id');$page=$q->latest('id')->paginate(max(1,min(100,$r->integer('per_page',20))));return ['data'=>$page->items(),'meta'=>['current_page'=>$page->currentPage(),'total'=>$page->total(),'last_page'=>$page->lastPage()]];}
- public function show(Request $r,int $id){$o=$this->scope($r)->with('invoice')->findOrFail($id);if($r->user()->role!=='customer'){$o->notes=DB::table('order_notes')->where('order_id',$id)->get();$o->parts=DB::table('order_parts')->where('order_id',$id)->get();$o->services=DB::table('order_services')->where('order_id',$id)->get();}$actor=$r->user();
+ public function show(Request $r,int $id){$o=$this->scope($r)->with('invoice')->findOrFail($id);if($r->user()->role!=='customer'){$o->notes=DB::table('order_notes')
+   ->join('users','users.id','=','order_notes.technician_id')
+   ->where('order_notes.order_id',$id)
+   ->orderBy('order_notes.id')
+   ->get(['order_notes.*','users.name as technician_name']);$o->parts=DB::table('order_parts')->where('order_id',$id)->get();$o->services=DB::table('order_services')->where('order_id',$id)->get();}$actor=$r->user();
  $o->allowed_transitions=array_values(array_filter(OrderState::for($o->status)->next(),function($to)use($actor,$o){
    if($to==='Received')return $this->staff($actor);
    if($to==='Cancelled')return $this->staff($actor)||($actor->role==='customer'&&$o->status==='Booked');
