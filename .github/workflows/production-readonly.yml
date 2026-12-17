@@ -1,0 +1,58 @@
+name: Production read-only browser verification
+on:
+  push:
+    branches: [review/production-readonly-20261217]
+permissions:
+  contents: read
+jobs:
+  production-readonly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 289e4de42a95e4aeac11bc7217da2612f93ff268
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify public pages and assets without writing production data
+        run: |
+          set -eu
+          npm install --no-save playwright@1.56.1
+          cat > .production-readonly.mjs <<'VERIFY'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          const origin='https://repair-production-a67017b0.up.railway.app';
+          for(const path of ['/','/api/v1/health','/api/v1/ready','/docs.html','/openapi.json']){
+           const r=await fetch(origin+path);
+           assert.equal(r.status,200,path);assert((await r.text()).length>0,path);
+           console.log('PASS HTTP 200 '+path);
+          }
+          const ready=await (await fetch(origin+'/api/v1/ready')).json();
+          assert.equal(ready.revision,process.env.REVISION);
+          console.log('PASS exact deployed revision '+ready.revision);
+          const browser=await chromium.launch({channel:'chrome'});
+          const problems=[];
+          try{
+           const p=await browser.newPage({viewport:{width:1280,height:900}});
+           p.on('pageerror',e=>problems.push(String(e)));
+           p.on('requestfailed',r=>{if(r.url().startsWith(origin))problems.push('failed '+new URL(r.url()).pathname);});
+           p.on('response',r=>{if(r.url().startsWith(origin)&&r.status()>=400)problems.push('HTTP '+r.status()+' '+new URL(r.url()).pathname);});
+           await p.goto(origin,{waitUntil:'networkidle'});
+           await p.getByRole('heading',{name:'Laptop Repair Shop'}).waitFor();
+           await p.getByRole('heading',{name:'Sign in'}).waitFor();
+           await p.getByRole('button',{name:'العربية',exact:true}).click();
+           await p.waitForFunction(()=>document.documentElement.dir==='rtl');
+           await p.setViewportSize({width:390,height:844});
+           await p.getByRole('heading',{name:'محل صيانة اللابتوب'}).waitFor();
+           await p.getByRole('button',{name:'English',exact:true}).click();
+           await p.waitForFunction(()=>document.documentElement.dir==='ltr');
+           await p.goto(origin+'/docs.html',{waitUntil:'networkidle'});
+           await p.locator('.swagger-ui .opblock').first().waitFor();
+           console.log('PASS production homepage, mobile Arabic/English, Swagger rendering');
+           assert.deepEqual(problems,[]);
+           console.log('PASS no same-origin failed assets or browser JS exceptions');
+          }finally{await browser.close();}
+          VERIFY
+          REVISION=289e4de42a95e4aeac11bc7217da2612f93ff268 node .production-readonly.mjs
