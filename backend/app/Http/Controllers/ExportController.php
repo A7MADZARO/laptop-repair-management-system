@@ -19,10 +19,45 @@ class ExportController {
  $ar=$r->getPreferredLanguage(['en','ar'])==='ar';$rows[]=[$ar?'المجموع':'Total','','',$i->total_amount];
  return $this->pdf(($ar?'فاتورة ':'Invoice ').$i->invoice_number.' | '.($ar?($i->status==='paid'?'مدفوعة':'غير مدفوعة'):$i->status),$ar?['الوصف','الكمية','سعر الوحدة','المبلغ']:['Description','Quantity','Unit price','Amount'],$rows,'invoice-'.$id.'.pdf',$ar);
  }
- public function report(Request $r,string $type){
- $data=(new InvoiceController())->report($r,$type)['data'];
- $rows=collect($data)->map(fn($row)=>(array)$row)->all();
- $headers=$rows?array_keys(reset($rows)):['No records'];
- $ar=$r->getPreferredLanguage(['en','ar'])==='ar';$labels=['status'=>'الحالة','total'=>'المجموع','type'=>'النوع','paid_invoices'=>'الفواتير المدفوعة','revenue'=>'الإيرادات','name'=>'الاسم','quantity'=>'الكمية','unit_price'=>'سعر الوحدة','is_active'=>'نشط','id'=>'المعرف','No records'=>'لا توجد سجلات'];if($ar)$headers=array_map(fn($h)=>$labels[$h]??$h,$headers);return $this->pdf($ar?(['orders'=>'تقرير الطلبات','revenue'=>'تقرير الإيرادات','stock'=>'تقرير المخزون'][$type]??$type):ucfirst($type).' report',$headers,$rows,'report-'.$type.'.pdf',$ar);
+ public function report(Request $r, string $type)
+ {
+    $report = (new InvoiceController())->reportData($r, $type);
+    $ar = $r->getPreferredLanguage(['en','ar']) === 'ar';
+    $labels = [
+        'status'=>'الحالة','total'=>'العدد','type'=>'النوع','paid_invoices'=>'الفواتير المدفوعة',
+        'revenue'=>'الإيرادات','name'=>'الاسم','quantity'=>'الكمية','unit_price'=>'سعر الوحدة',
+        'is_active'=>'نشط','id'=>'المعرف','average_repair_time'=>'متوسط الإصلاح بالساعات',
+        'stock_value'=>'قيمة المخزون','out_of_stock'=>'نفد المخزون',
+        'Booked'=>'محجوز','Received'=>'مستلم','Under Diagnosis'=>'قيد الفحص','Waiting for Part'=>'بانتظار قطعة',
+        'Under Repair'=>'قيد الصيانة','Ready'=>'جاهز','Unrepairable'=>'غير قابل للإصلاح',
+        'Delivered'=>'تم التسليم','Cancelled'=>'ملغي','repair'=>'إصلاح','inspection'=>'فحص',
+    ];
+    $title = $ar ? ['orders'=>'تقرير الطلبات','revenue'=>'تقرير الإيرادات','stock'=>'تقرير المخزون'][$type]
+                 : ucfirst($type).' report';
+    if ($type !== 'stock' && ($r->filled('from') || $r->filled('to'))) {
+        $title .= ' | '.($r->query('from') ?: '…').' — '.($r->query('to') ?: '…');
+    }
+    $data = $report['data'];
+    $keys = $data->isEmpty() ? array_keys($report['summary']) : array_keys((array)$data->first());
+    $headers = array_map(fn($key) => $ar ? $labels[$key] ?? $key :
+        ($key === 'average_repair_time' ? 'Average repair time (hours)' : ucfirst(str_replace('_',' ', $key))), $keys);
+    $rows = [];
+    foreach ($data as $record) {
+        $row = (array)$record;
+        foreach (['status','type'] as $key) {
+            if ($ar && isset($row[$key])) $row[$key] = $labels[$row[$key]] ?? $row[$key];
+        }
+        foreach (['is_active','out_of_stock'] as $key) {
+            if (isset($row[$key])) $row[$key] = $row[$key] ? ($ar?'نعم':'Yes') : ($ar?'لا':'No');
+        }
+        $rows[] = $row;
+    }
+    if (!$rows) {
+        $title .= $ar ? ' | لا توجد سجلات' : ' | No records';
+    }
+    $total = $ar ? 'المجموع' : 'Total';
+    $rows[] = array_map(fn($key) => $report['summary'][$key] ??
+        (in_array($key,['status','type','name'],true) ? $total : ''), $keys);
+    return $this->pdf($title, $headers, $rows, 'report-'.$type.'.pdf', $ar);
  }
 }
