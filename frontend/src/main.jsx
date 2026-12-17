@@ -69,9 +69,96 @@ function Assignment({ order, token, tr, onAssign }) {
     </form>
   );
 }
+function CustomerIntake({ api, load, tr, label, pick, busy }) {
+  const [matches, show] = useState([]);
+  const [checking, setChecking] = useState(false);
+  const digits = (x) => String(x || '').replace(/[^0-9]/g, '');
+  const canonical = (x) =>
+    String(x || '')
+      .trim()
+      .toLowerCase();
+  async function lookup(field, value) {
+    if (!value) return [];
+    const normalized = field === 'email' ? canonical : digits;
+    const hits = [];
+    let page = 1,
+      last = 1;
+    do {
+      const result = await api('customers?' + new URLSearchParams({ search: value, page }));
+      hits.push(...result.data.filter((c) => normalized(c[field]) === normalized(value)));
+      last = Number(result.last_page || 1);
+    } while (++page <= last);
+    return hits;
+  }
+  async function save(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    values.phone = values.phone.trim();
+    values.email = canonical(values.email) || null;
+    setChecking(true);
+    show([]);
+    try {
+      const byPhone = await lookup('phone', values.phone);
+      const byEmail = await lookup('email', values.email);
+      const existing = [...new Map([...byPhone, ...byEmail].map((c) => [c.id, c])).values()];
+      if (existing.length) {
+        show(existing);
+        return;
+      }
+      const created = await api('customers', 'POST', values);
+      form.reset();
+      show([created.data]);
+      await load();
+    } catch {
+      /* The request helper displays the error. */
+    } finally {
+      setChecking(false);
+    }
+  }
+  return (
+    <>
+      <form onSubmit={save} onChange={() => show([])}>
+        {['name', 'phone', 'email'].map((k) => (
+          <label className="field" key={k}>
+            <span>
+              {k === 'email' ? tr('Email (optional)', 'البريد الإلكتروني (اختياري)') : label(k)}
+            </span>
+            <input
+              name={k}
+              type={k === 'phone' ? 'tel' : k === 'email' ? 'email' : 'text'}
+              required={k !== 'email'}
+              disabled={checking}
+            />
+          </label>
+        ))}
+        <button disabled={checking || busy}>{tr('Create customer', 'إنشاء عميل')}</button>
+      </form>
+      {matches.length > 0 && (
+        <article aria-live="polite">
+          <strong>
+            {tr(
+              'Customer on file. Check the contact details before continuing.',
+              'العميل مسجّل. راجع بيانات التواصل قبل المتابعة.',
+            )}
+          </strong>
+          {matches.map((c) => (
+            <p key={c.id}>
+              {c.name} · <bdi>{c.phone}</bdi> · <bdi>{c.email}</bdi>{' '}
+              <button type="button" onClick={() => pick(c.id)}>
+                {tr('Use customer', 'اختيار العميل')} #{c.id}
+              </button>
+            </p>
+          ))}
+        </article>
+      )}
+    </>
+  );
+}
 function App() {
   const [service, setService] = useState(''),
     [deskOpen, setDeskOpen] = useState(true);
+  const [intakeId, setIntakeId] = useState('');
   const [token, T] = useState(sessionStorage.getItem('token') || ''),
     [user, U] = useState(null),
     [page, P] = useState('orders'),
@@ -212,6 +299,9 @@ function App() {
     price_note: 'ملاحظة السعر',
   });
   const label = (x) => (ar ? labels[x] || x : x);
+  useEffect(() => {
+    if (!user || page !== 'orders') setIntakeId('');
+  }, [user, page]);
   async function api(path, method = 'GET', body) {
     B(true);
     E('');
@@ -557,6 +647,7 @@ function App() {
                 <label className="field">
                   <span>{label('customer_id')}</span>
                   <input
+                    defaultValue={intakeId}
                     name="customer_id"
                     type="number"
                     min="1"
@@ -605,29 +696,14 @@ function App() {
             </form>
           )}
           {page === 'customers' && staff && (
-            <form
-              onSubmit={(e) =>
-                submit(e, 'customers', 'POST', (v) => ({ ...v, email: v.email || null }))
-              }
-            >
-              <label className="field">
-                <span>{label('name')}</span>
-                <input name="name" placeholder={tr('Name', 'الاسم')} required />
-              </label>
-              <label className="field">
-                <span>{label('phone')}</span>
-                <input name="phone" placeholder={tr('Phone', 'الهاتف')} required />
-              </label>
-              <label className="field">
-                <span>{label('email')}</span>
-                <input
-                  name="email"
-                  type="email"
-                  placeholder={tr('Email (optional)', 'البريد الإلكتروني (اختياري)')}
-                />
-              </label>
-              <button>{tr('Create customer', 'إنشاء عميل')}</button>
-            </form>
+            <CustomerIntake
+              {...{ api, load, tr, label, busy }}
+              pick={(id) => {
+                setIntakeId(id);
+                P('orders');
+                focusForm('[name="brand"]');
+              }}
+            />
           )}
           {page === 'employees' && manager && (
             <form onSubmit={(e) => submit(e, 'employees', 'POST')}>
