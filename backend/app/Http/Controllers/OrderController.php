@@ -11,7 +11,9 @@ class OrderController {
  private function scope(Request $r){$q=RepairOrder::query()->with('device');$u=$r->user();if($u->role==='customer')$q->whereHas('device',fn($d)=>$d->where('customer_id',$u->id));if($u->role==='technician')$q->where(fn($x)=>$x->where('technician_id',$u->id)->orWhere(fn($y)=>$y->whereNull('technician_id')->where('status','Received')));return $q;}
  public function index(Request $r){$q=$this->scope($r);if($r->filled('status'))$q->where('status',OrderState::normalize($r->status));if($r->filled('technician_id'))$q->where('technician_id',$r->integer('technician_id'));if($r->filled('search')){$term='%'.$r->search.'%';$q->where(fn($x)=>$x
      ->when($r->user()->role !== 'customer', fn($orders) =>
-       $orders->whereHas('device.customer', fn($customer) => $customer->where('phone','like',$term)))
+       $orders->whereHas('device.customer', fn($customer) =>
+         $customer->where(fn($identity) => $identity->where('phone', 'like', $term)
+             ->orWhere('name', 'like', $term))))
      ->orWhere('order_number','like',$term)->orWhereHas('device',fn($d)=>$d->where('serial_number','like',$term)->orWhere('brand','like',$term)->orWhere('model','like',$term)));}if($r->boolean('unassigned'))$q->whereNull('technician_id');$page=$q->latest('id')->paginate(max(1,min(100,$r->integer('per_page',20))));return ['data'=>$page->items(),'meta'=>['current_page'=>$page->currentPage(),'total'=>$page->total(),'last_page'=>$page->lastPage()]];}
  public function show(Request $r,int $id){$o=$this->scope($r)->with('invoice')->findOrFail($id);if($r->user()->role!=='customer'){$o->notes=DB::table('order_notes')
    ->join('users','users.id','=','order_notes.technician_id')
@@ -51,7 +53,9 @@ class OrderController {
    $online=$u->role==='customer';$o=RepairOrder::create(['order_number'=>'RO-'.Str::uuid(),'device_id'=>$d->id,'created_by'=>$u->id,'status'=>$online?'Booked':'Received','source'=>$online?'online':'walk_in','fault_description'=>$v['fault_description'],'received_at'=>$online?null:now()]);event(new OrderStatusChanged($o,null,$u->id));return response()->json(['data'=>$o],201);}, 3);}
  public function assign(Request $r,int $id){abort_unless($this->staff($r->user()),403);$v=$r->validate(['technician_id'=>'required|integer|exists:users,id']);abort_unless(User::where('id',$v['technician_id'])->where('role','technician')->where('is_active',true)->exists(),422,'Select an active technician');return DB::transaction(function()use($id,$v){$o=RepairOrder::lockForUpdate()->findOrFail($id);abort_if($o->status==='Booked',409,'Confirm the booking before assigning a technician');abort_if(in_array($o->status,['Delivered','Cancelled']),409,'This order is closed');$o->update($v);return ['data'=>$o];});}
  public function claim(Request $r,int $id){abort_unless($r->user()->role==='technician',403);return DB::transaction(function()use($r,$id){$o=RepairOrder::lockForUpdate()->findOrFail($id);
-   abort_if($o->technician_id !== null, 409, 'This order has already been claimed or assigned.');
+   if ($o->technician_id !== null) {
+     return response()->json(['message'=>'Order already assigned','code'=>'ORDER_ALREADY_ASSIGNED'], 409);
+   }
    abort_unless($o->status==='Received',409,'Only received orders can be claimed.');
    $o->update(['technician_id'=>$r->user()->id]);return ['data'=>$o];});}
  public function confirm(Request $r,int $id){return $this->change($r,$id,'Received');}

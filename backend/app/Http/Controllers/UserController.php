@@ -9,7 +9,11 @@ class UserController {
  private function staff(Request $r){abort_unless(in_array($r->user()->role,['staff','manager']),403);}
  public function technicians(Request $r){
    $this->staff($r);
-   return ['data'=>User::where('role','technician')->where('is_active',true)->orderBy('name')->orderBy('id')->get(['id','name'])];
+   $openOrders = DB::table('repair_orders')->selectRaw('count(*)')
+     ->whereColumn('technician_id', 'users.id')->whereNotIn('status', ['Delivered','Cancelled']);
+   return ['data'=>User::where('role','technician')->where('is_active',true)
+     ->select(['id','name'])->selectSub($openOrders,'open_orders_count')
+     ->orderBy('name')->orderBy('id')->get()];
  }
  public function employees(Request $r){$this->manager($r);return ['data'=>User::whereIn('role',['staff','technician','manager'])->paginate(20)];}
  public function createEmployee(Request $r){$this->manager($r);$v=$r->validate(['name'=>'required|string|max:255','email'=>'required|email|unique:users,email','phone'=>'required|string|max:30','role'=>'required|in:staff,technician']);
