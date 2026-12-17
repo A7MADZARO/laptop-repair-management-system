@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
-import { ServiceDesk } from './ServiceDesk';
+import { ServiceDesk, HistoryEntry } from './ServiceDesk';
 import { InvoicePanel } from './InvoicePanel';
 function NotificationLanguage({ token, user, tr, ar }) {
   const [saved, setSaved] = useState(user.preferred_language || '');
@@ -133,9 +133,96 @@ function Assignment({ order, token, tr, onAssign }) {
     </form>
   );
 }
+function CustomerIntake({ api, load, tr, label, pick, busy }) {
+  const [matches, show] = useState([]);
+  const [checking, setChecking] = useState(false);
+  const digits = (x) => String(x || '').replace(/[^0-9]/g, '');
+  const canonical = (x) =>
+    String(x || '')
+      .trim()
+      .toLowerCase();
+  async function lookup(field, value) {
+    if (!value) return [];
+    const normalized = field === 'email' ? canonical : digits;
+    const hits = [];
+    let page = 1,
+      last = 1;
+    do {
+      const result = await api('customers?' + new URLSearchParams({ search: value, page }));
+      hits.push(...result.data.filter((c) => normalized(c[field]) === normalized(value)));
+      last = Number(result.last_page || 1);
+    } while (++page <= last);
+    return hits;
+  }
+  async function save(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    values.phone = values.phone.trim();
+    values.email = canonical(values.email) || null;
+    setChecking(true);
+    show([]);
+    try {
+      const byPhone = await lookup('phone', values.phone);
+      const byEmail = await lookup('email', values.email);
+      const existing = [...new Map([...byPhone, ...byEmail].map((c) => [c.id, c])).values()];
+      if (existing.length) {
+        show(existing);
+        return;
+      }
+      const created = await api('customers', 'POST', values);
+      form.reset();
+      show([created.data]);
+      await load();
+    } catch {
+      /* The request helper displays the error. */
+    } finally {
+      setChecking(false);
+    }
+  }
+  return (
+    <>
+      <form onSubmit={save} onChange={() => show([])}>
+        {['name', 'phone', 'email'].map((k) => (
+          <label className="field" key={k}>
+            <span>
+              {k === 'email' ? tr('Email (optional)', 'البريد الإلكتروني (اختياري)') : label(k)}
+            </span>
+            <input
+              name={k}
+              type={k === 'phone' ? 'tel' : k === 'email' ? 'email' : 'text'}
+              required={k !== 'email'}
+              disabled={checking}
+            />
+          </label>
+        ))}
+        <button disabled={checking || busy}>{tr('Create customer', 'إنشاء عميل')}</button>
+      </form>
+      {matches.length > 0 && (
+        <article aria-live="polite">
+          <strong>
+            {tr(
+              'Customer on file. Check the contact details before continuing.',
+              'العميل مسجّل. راجع بيانات التواصل قبل المتابعة.',
+            )}
+          </strong>
+          {matches.map((c) => (
+            <p key={c.id}>
+              {c.name} · <bdi>{c.phone}</bdi> · <bdi>{c.email}</bdi>{' '}
+              <button type="button" onClick={() => pick(c.id)}>
+                {tr('Use customer', 'اختيار العميل')} #{c.id}
+              </button>
+            </p>
+          ))}
+        </article>
+      )}
+    </>
+  );
+}
 function App() {
   const [service, setService] = useState(''),
     [deskOpen, setDeskOpen] = useState(true);
+  const [intakeId, setIntakeId] = useState('');
   const [token, T] = useState(sessionStorage.getItem('token') || ''),
     [user, U] = useState(null),
     [page, P] = useState('orders'),
@@ -146,6 +233,54 @@ function App() {
     [selected, S] = useState(null),
     [register, R] = useState(false),
     [notice, N] = useState('');
+  const [verificationEmail, setVerificationEmail] = useState('');
+  const [recovering, setRecovering] = useState(false);
+  async function resendVerification(e) {
+    e.preventDefault();
+    E('');
+    N('');
+    B(true);
+    try {
+      const response = await fetch('/api/v1/auth/resend-verification', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'Accept-Language': ar ? 'ar' : 'en',
+        },
+        body: JSON.stringify({ email: verificationEmail.trim() }),
+      });
+      if (response.status === 429)
+        return E(
+          tr('Please wait before requesting another link.', 'انتظر قليلًا قبل طلب رابط آخر.'),
+        );
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
+        throw Error();
+      N(
+        tr(
+          'If this account needs verification, check your inbox for a new link.',
+          'إذا كان الحساب بحاجة للتأكيد، راجع بريدك للحصول على رابط جديد.',
+        ),
+      );
+      setRecovering(false);
+    } catch {
+      E(
+        tr(
+          'Could not request a new link. Try again later or contact the shop.',
+          'تعذّر طلب رابط جديد. حاول لاحقًا أو تواصل مع المحل.',
+        ),
+      );
+    } finally {
+      B(false);
+    }
+  }
+  function openRecovery(email) {
+    setVerificationEmail(email || '');
+    R(false);
+    E('');
+    N('');
+    setRecovering(true);
+  }
   useEffect(() => {
     document.documentElement.lang = ar ? 'ar' : 'en';
     document.documentElement.dir = ar ? 'rtl' : 'ltr';
@@ -228,6 +363,9 @@ function App() {
     price_note: 'ملاحظة السعر',
   });
   const label = (x) => (ar ? labels[x] || x : x);
+  useEffect(() => {
+    if (!user || page !== 'orders') setIntakeId('');
+  }, [user, page]);
   async function api(path, method = 'GET', body) {
     B(true);
     E('');
@@ -243,7 +381,23 @@ function App() {
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
       const j = res.status === 204 ? {} : await res.json();
-      if (!res.ok) throw Error(j.message || 'Request failed');
+      if (!res.ok) {
+        const duplicate =
+          path === 'auth/register' &&
+          (res.status === 409 ||
+            (res.status === 422 &&
+              /taken|already|registered|unique|مستخدم|مسجل/i.test(
+                String(j.errors?.email || j.message),
+              )));
+        throw Error(
+          duplicate
+            ? tr(
+                'This email is already registered. Sign in or request a new link.',
+                'البريد مسجّل مسبقًا. سجّل الدخول أو اطلب رابطًا جديدًا.',
+              )
+            : j.message || 'Request failed',
+        );
+      }
       return j;
     } catch (e) {
       E(e.message);
@@ -277,20 +431,47 @@ function App() {
       E(e.message);
     }
   }
-  async function load() {
+  const [queueQuery, setQueueQuery] = useState('');
+  const listRequest = React.useRef(0);
+  async function load(query = queueQuery) {
+    if (typeof query !== 'string') query = queueQuery;
+    const request = ++listRequest.current;
     try {
-      const j = await api(page);
+      const path = page === 'orders' && query && (staff || tech) ? 'orders?' + query : page;
+      const j = await api(path);
+      if (request !== listRequest.current) return;
       D(Array.isArray(j.data) ? j.data : j.data?.data || []);
     } catch {
-      D([]);
+      if (request === listRequest.current) D([]);
     }
   }
   useEffect(() => {
     if (user) {
       S(null);
+      if (page !== 'orders') setQueueQuery('');
       load();
     }
+    return () => {
+      listRequest.current++;
+    };
   }, [user, page]);
+  function filterQueue(form) {
+    const params = new URLSearchParams();
+    if (form) {
+      const fields = new FormData(form);
+      const text = String(fields.get('search') || '').trim();
+      if (text) params.set('search', text);
+      if (fields.has('unassigned')) params.set('unassigned', '1');
+    }
+    const query = params.toString();
+    setQueueQuery(query);
+    S(null);
+    D([]);
+    load(query);
+  }
+  useEffect(() => {
+    if (!user) setQueueQuery('');
+  }, [user]);
   async function submit(e, path, method, transform) {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.target));
@@ -308,9 +489,88 @@ function App() {
       S(j.data);
     }
   }
+  const [checkingDevice, checkDevice] = useState(false);
+  async function intake(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const v = Object.fromEntries(new FormData(form));
+    const serial = v.serial_number.trim();
+    const device = { brand: v.brand, model: v.model, serial_number: serial };
+    const payload = { fault_description: v.fault_description, device };
+    if (!staff) return submit(e, 'orders', 'POST', () => payload);
+    checkDevice(true);
+    N('');
+    try {
+      payload.customer_id = Number(v.customer_id);
+      const { data: devices } = await api('devices?customer_id=' + payload.customer_id);
+      const sameSerial = (d) => d?.serial_number?.trim().toLowerCase() === serial.toLowerCase();
+      const existing = devices.find(sameSerial);
+      if (existing) {
+        let page = 1;
+        while (true) {
+          const result = await api(
+            'orders?' + new URLSearchParams({ search: serial, page, per_page: 100 }),
+          );
+          const open = result.data.find(
+            (o) =>
+              Number(o.device_id) === Number(existing.id) &&
+              !['Cancelled', 'Delivered'].includes(o.status),
+          );
+          if (open) {
+            E(
+              tr('This device already has an open order', 'يوجد طلب مفتوح لهذا الجهاز') +
+                ' · ' +
+                open.order_number,
+            );
+            return;
+          }
+          if (page >= Number(result.meta?.last_page || 1)) break;
+          page++;
+        }
+        delete payload.device;
+        payload.device_id = existing.id;
+      }
+      const response = await api('orders', 'POST', payload);
+      form.reset();
+      await load();
+      N(tr('Order received', 'تم استلام الطلب') + ' · ' + response.data.order_number);
+    } catch (err) {
+      if (/serial|duplicate|already has an open|SQLSTATE/i.test(err.message))
+        E(
+          tr(
+            'Check the serial number, device owner and open repairs before retrying.',
+            'راجع الرقم التسلسلي ومالك الجهاز والطلبات المفتوحة قبل المحاولة.',
+          ),
+        );
+    } finally {
+      checkDevice(false);
+    }
+  }
   const staff = ['staff', 'manager'].includes(user?.role),
     manager = user?.role === 'manager',
     tech = user?.role === 'technician';
+  const [noteAuthors, setNoteAuthors] = useState({});
+  const needsAuthors = staff && selected?.notes?.some(
+    (note) => !note.technician_name && !note.technician?.name
+  );
+  useEffect(() => {
+    setNoteAuthors({});
+    if (!needsAuthors) return;
+    const controller = new AbortController();
+    fetch('/api/v1/technicians', {
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const { data } = await response.json();
+        if (!controller.signal.aborted) {
+          setNoteAuthors(Object.fromEntries(data.map((person) => [person.id, person.name])));
+        }
+      })
+      .catch(() => { /* Keep the recorded identifier if the directory is unavailable. */ });
+    return () => controller.abort();
+  }, [token, needsAuthors]);
   function focusForm(selector) {
     requestAnimationFrame(() => {
       const el = document.querySelector(selector);
@@ -360,16 +620,43 @@ function App() {
       {notice && <p role="status">{notice}</p>}
       {!user && desk}
       {!user ? (
-        register ? (
+        recovering ? (
+          <form onSubmit={resendVerification}>
+            <h2>{tr('Verify your email', 'تأكيد البريد الإلكتروني')}</h2>
+            <p>
+              {tr(
+                'Expired or missing link? Enter the email you registered with.',
+                'انتهت صلاحية الرابط أو لم يصلك؟ أدخل البريد الذي سجّلت به.',
+              )}
+            </p>
+            <label className="field">
+              <span>{label('email')}</span>
+              <input
+                required
+                type="email"
+                autoComplete="email"
+                value={verificationEmail}
+                onChange={(e) => setVerificationEmail(e.target.value)}
+              />
+            </label>
+            <button disabled={busy}>{tr('Send new link', 'إرسال رابط جديد')}</button>
+            <button
+              type="button"
+              onClick={() => {
+                setRecovering(false);
+                E('');
+              }}
+            >
+              {tr('Back to sign in', 'العودة لتسجيل الدخول')}
+            </button>
+          </form>
+        ) : register ? (
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                const j = await api(
-                  'auth/register',
-                  'POST',
-                  Object.fromEntries(new FormData(e.target)),
-                );
+                setVerificationEmail(e.currentTarget.elements.email.value);
+                await api('auth/register', 'POST', Object.fromEntries(new FormData(e.target)));
                 N(
                   tr(
                     'Registration successful. Check your email.',
@@ -395,6 +682,12 @@ function App() {
             <button>{tr('Register', 'إنشاء حساب')}</button>
             <button type="button" onClick={() => R(false)}>
               {tr('Back', 'رجوع')}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => openRecovery(e.currentTarget.form.elements.email.value)}
+            >
+              {tr('Resend verification link', 'إعادة إرسال رابط التحقق')}
             </button>
           </form>
         ) : (
@@ -437,6 +730,14 @@ function App() {
             <button disabled={busy}>{tr('Login', 'دخول')}</button>
             <button type="button" onClick={() => R(true)}>
               {tr('Register', 'إنشاء حساب')}
+            </button>
+            <button
+              type="button"
+              onClick={(e) =>
+                openRecovery(e.currentTarget.form.elements.email.value || verificationEmail)
+              }
+            >
+              {tr('Resend verification link', 'إعادة إرسال رابط التحقق')}
             </button>
           </form>
         )
@@ -506,19 +807,12 @@ function App() {
             </button>
           )}
           {page === 'orders' && !tech && (
-            <form
-              onSubmit={(e) =>
-                submit(e, 'orders', 'POST', (v) => ({
-                  ...(staff ? { customer_id: Number(v.customer_id) } : {}),
-                  device: { brand: v.brand, model: v.model, serial_number: v.serial_number },
-                  fault_description: v.fault_description,
-                }))
-              }
-            >
+            <form onSubmit={intake}>
               {staff && (
                 <label className="field">
                   <span>{label('customer_id')}</span>
                   <input
+                    defaultValue={intakeId}
                     name="customer_id"
                     type="number"
                     min="1"
@@ -538,7 +832,43 @@ function App() {
                   />
                 </label>
               ))}
-              <button disabled={busy}>{tr('Create order', 'إنشاء طلب')}</button>
+              <button disabled={busy || checkingDevice}>{tr('Create order', 'إنشاء طلب')}</button>
+            </form>
+          )}
+          {page === 'orders' && (staff || tech) && (
+            <form
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                filterQueue(e.currentTarget);
+              }}
+              onReset={() => filterQueue(null)}
+            >
+              <label className="field">
+                <span>
+                  {tr(
+                    'Order number, serial or customer phone',
+                    'رقم الطلب أو الرقم التسلسلي أو هاتف العميل',
+                  )}
+                </span>
+                <input
+                  name="search"
+                  type="search"
+                  dir="auto"
+                  defaultValue={new URLSearchParams(queueQuery).get('search') || ''}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  name="unassigned"
+                  defaultChecked={new URLSearchParams(queueQuery).has('unassigned')}
+                  style={{ minHeight: 0 }}
+                />{' '}
+                {tr('Unassigned only', 'الطلبات غير المعيّنة فقط')}
+              </label>
+              <button disabled={busy}>{tr('Search orders', 'بحث في الطلبات')}</button>
+              <button type="reset">{tr('Clear filters', 'مسح الفلاتر')}</button>
             </form>
           )}
           {page === 'parts' && manager && (
@@ -567,29 +897,14 @@ function App() {
             </form>
           )}
           {page === 'customers' && staff && (
-            <form
-              onSubmit={(e) =>
-                submit(e, 'customers', 'POST', (v) => ({ ...v, email: v.email || null }))
-              }
-            >
-              <label className="field">
-                <span>{label('name')}</span>
-                <input name="name" placeholder={tr('Name', 'الاسم')} required />
-              </label>
-              <label className="field">
-                <span>{label('phone')}</span>
-                <input name="phone" placeholder={tr('Phone', 'الهاتف')} required />
-              </label>
-              <label className="field">
-                <span>{label('email')}</span>
-                <input
-                  name="email"
-                  type="email"
-                  placeholder={tr('Email (optional)', 'البريد الإلكتروني (اختياري)')}
-                />
-              </label>
-              <button>{tr('Create customer', 'إنشاء عميل')}</button>
-            </form>
+            <CustomerIntake
+              {...{ api, load, tr, label, busy }}
+              pick={(id) => {
+                setIntakeId(id);
+                P('orders');
+                focusForm('[name="brand"]');
+              }}
+            />
           )}
           {page === 'employees' && manager && (
             <form onSubmit={(e) => submit(e, 'employees', 'POST')}>
@@ -887,9 +1202,39 @@ function App() {
                     )}
                 </>
               )}
+              {(staff || tech) && (
+                <div aria-label={tr('Diagnosis notes', 'ملاحظات التشخيص')}>
+                  <h4>{tr('Diagnosis notes', 'ملاحظات التشخيص')}</h4>
+                  {selected.notes?.length ? (
+                    <ol>
+                      {selected.notes.map((note) => {
+                        const author =
+                          note.technician?.name ||
+                          note.technician_name ||
+                            (staff && noteAuthors[note.technician_id]) ||
+                          (Number(note.technician_id) === Number(user.id) ? user.name : null) ||
+                          (note.technician_id
+                            ? tr('Technician', 'الفنّي') + ' #' + note.technician_id
+                            : tr('Unknown technician', 'فنّي غير معروف'));
+                        return (
+                          <li key={note.id}>
+                            <strong>{author}</strong> · <time dir="ltr">{note.created_at}</time>
+                            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                              {note.note}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : (
+                    <p>{tr('No diagnosis notes yet.', 'لا توجد ملاحظات تشخيص بعد.')}</p>
+                  )}
+                </div>
+              )}
               {tech && (
                 <>
                   <button
+                    disabled={selected.status !== 'Received' || !!selected.technician_id}
                     onClick={async () => {
                       try {
                         await api('orders/' + selected.id + '/claim', 'PATCH');
@@ -900,13 +1245,21 @@ function App() {
                   >
                     {tr('Claim', 'استلام الطلب')}
                   </button>
-                  <form onSubmit={(e) => submit(e, 'orders/' + selected.id + '/notes', 'POST')}>
-                    <label className="field">
-                      <span>{label('note')}</span>
-                      <input name="note" required />
-                    </label>
-                    <button>{tr('Add note', 'إضافة ملاحظة')}</button>
-                  </form>
+                  {editableCharges && (
+                    <form
+                      onSubmit={(e) =>
+                        submit(e, 'orders/' + selected.id + '/notes', 'POST', (v) => ({
+                          note: v.note.trim(),
+                        }))
+                      }
+                    >
+                      <label className="field">
+                        <span>{label('note')}</span>
+                        <input name="note" required maxLength={5000} pattern=".*\S.*" />
+                      </label>
+                      <button>{tr('Add note', 'إضافة ملاحظة')}</button>
+                    </form>
+                  )}
                 </>
               )}
               {nextStatuses.length > 0 && (
@@ -1023,7 +1376,7 @@ function App() {
                 <ul>
                   {selected.history.map((h) => (
                     <li key={h.id}>
-                      {label(h.from_status)} → {label(h.to_status)} · {h.changed_at}
+                      <HistoryEntry entry={h} user={user} label={label} ar={ar} />
                     </li>
                   ))}
                 </ul>
