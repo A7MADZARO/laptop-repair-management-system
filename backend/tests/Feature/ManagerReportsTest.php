@@ -96,13 +96,21 @@ final class ManagerReportsTest extends TestCase
             ['name'=>'Battery','quantity'=>0,'unit_price'=>'98.00'],
             ['name'=>'Fan','quantity'=>1,'unit_price'=>'2.35'],
         ]);
-        $this->getJson($path)->assertOk()->assertJsonPath('summary.stock_value','39.37')
+        DB::table('spare_parts')->insert([
+            ['name'=>'Archived spare','quantity'=>4,'unit_price'=>'50.00','is_active'=>false],
+            ['name'=>'Archived empty','quantity'=>0,'unit_price'=>'18.50','is_active'=>false],
+        ]);
+        $this->getJson($path)->assertOk()->assertJsonCount(3, 'data')
+            ->assertJsonMissing(['name'=>'Archived spare'])->assertJsonMissing(['name'=>'Archived empty'])
+            ->assertJsonPath('summary.stock_value','39.37')
             ->assertJsonPath('summary.out_of_stock',1)->assertJsonPath('data.0.stock_value','37.02')
             ->assertJsonPath('data.1.out_of_stock',true)->assertJsonPath('data.0.out_of_stock',false);
         foreach (['en','ar'] as $lang) {
             $pdf = $this->withHeader('Accept-Language',$lang)->get($path.'?format=pdf')
                 ->assertOk()->assertHeader('Content-Type','application/pdf')->getContent();
             $this->assertPdfText($pdf, '39.37');
+            $text = (new \Smalot\PdfParser\Parser())->parseContent($pdf)->getText();
+            $this->assertStringNotContainsString('Archived', $text);
         }
     }
 }
