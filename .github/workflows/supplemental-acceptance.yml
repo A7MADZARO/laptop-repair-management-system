@@ -1,0 +1,149 @@
+name: Supplemental isolated acceptance
+on:
+  push:
+    branches: [review/final-supplemental-20261217]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: testroot
+          MYSQL_DATABASE: repair_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: repair_test
+      DB_USERNAME: root
+      DB_PASSWORD: testroot
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 289e4de42a95e4aeac11bc7217da2612f93ff268
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, mbstring
+      - run: composer install --no-interaction --prefer-dist
+      - name: Write additional tests to disposable checkout
+        run: |
+          cat > tests/Feature/SupplementalAcceptanceTest.php <<'PHPTEST'
+          <?php
+          use App\Models\User;
+          use Illuminate\Foundation\Testing\RefreshDatabase;
+          use Illuminate\Foundation\Testing\TestCase;
+          use Illuminate\Support\Facades\DB;
+          use Illuminate\Support\Facades\Hash;
+          
+          final class SupplementalAcceptanceTest extends TestCase {
+           use RefreshDatabase;
+           public function createApplication() {
+            $app = require __DIR__.'/../../bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            return $app;
+           }
+           private function actor(string $role,string $email): User {
+            return User::create(['name'=>$role,'email'=>$email,'phone'=>'0590000001','role'=>$role,'is_active'=>true,'email_verified_at'=>now(),'password_hash'=>Hash::make('test-only-password')]);
+           }
+           private function asActor(User $user): void {
+            $this->app['auth']->forgetGuards();
+            $this->withToken($user->createToken('test')->plainTextToken);
+           }
+           private function booking(string $serial): array {
+            return ['device'=>['brand'=>'Dell','model'=>'Latitude','serial_number'=>$serial],'fault_description'=>'Test connector'];
+           }
+           public function testSchedulerCancelsOnlyExpiredBookingsAndRecordsSystemHistory(): void {
+            $customer=$this->actor('customer','customer@example.test');
+            $staff=$this->actor('staff','staff@example.test');
+            $manager=$this->actor('manager','manager@example.test');
+            $this->asActor($manager);
+            $this->putJson('/api/v1/settings/booking_expiry_days',['value'=>3])->assertOk();
+            $this->asActor($customer);
+            $old=$this->postJson('/api/v1/orders',$this->booking('EXPIRED'))->assertCreated()->json('data.id');
+            $fresh=$this->postJson('/api/v1/orders',$this->booking('FRESH'))->assertCreated()->json('data.id');
+            $received=$this->postJson('/api/v1/orders',$this->booking('RECEIVED'))->assertCreated()->json('data.id');
+            $this->asActor($staff);
+            $this->patchJson('/api/v1/orders/'.$received.'/confirm')->assertOk();
+            DB::table('repair_orders')->whereIn('id',[$old,$received])->update(['created_at'=>now()->subDays(4)]);
+            $this->artisan('bookings:auto-cancel')->assertExitCode(0);
+            $this->artisan('bookings:auto-cancel')->assertExitCode(0);
+            $this->assertDatabaseHas('repair_orders',['id'=>$old,'status'=>'Cancelled','cancel_reason'=>'Booking expired']);
+            $this->assertDatabaseHas('repair_orders',['id'=>$fresh,'status'=>'Booked']);
+            $this->assertDatabaseHas('repair_orders',['id'=>$received,'status'=>'Received']);
+            $this->assertDatabaseHas('order_status_history',['order_id'=>$old,'from_status'=>'Booked','to_status'=>'Cancelled','changed_by'=>null]);
+            $this->assertSame(1, DB::table('order_status_history')->where('order_id',$old)->where('to_status','Cancelled')->count());
+            $this->assertDatabaseHas('email_notifications',['order_id'=>$old,'order_status'=>'Cancelled','status'=>'queued']);
+           }
+           public function testWalkInAssignmentReassignmentStockAndInspection(): void {
+            $staff=$this->actor('staff','staff@example.test');
+            $manager=$this->actor('manager','manager@example.test');
+            $tech=$this->actor('technician','tech@example.test');
+            $other=$this->actor('technician','other@example.test');
+            $this->asActor($staff);
+            $fields=['name'=>'Walk In','phone'=>'0592222000'];
+            $customer=$this->postJson('/api/v1/customers',$fields)->assertCreated()->json('data.id');
+            $this->postJson('/api/v1/customers',$fields)->assertOk()->assertJsonPath('data.id',$customer);
+            $id=$this->postJson('/api/v1/orders',['customer_id'=>$customer]+$this->booking('WALK-IN'))->assertCreated()->assertJsonPath('data.status','Received')->json('data.id');
+            $url='/api/v1/orders/'.$id;
+            $this->asActor($tech);$this->patchJson($url.'/claim')->assertOk();
+            $this->asActor($other);$this->patchJson($url.'/claim')->assertConflict();
+            $this->asActor($staff);$this->patchJson($url.'/assign',['technician_id'=>$other->id])->assertOk();
+            $this->asActor($tech);$this->getJson($url)->assertNotFound();
+            $this->asActor($other);$this->patchJson($url.'/status',['status'=>'Under Diagnosis'])->assertOk();
+            $this->postJson($url.'/notes',['note'=>'Connector damaged'])->assertCreated()->assertJsonPath('data.technician_id',$other->id);
+            $this->asActor($manager);
+            $part=$this->postJson('/api/v1/parts',['name'=>'Connector','quantity'=>5,'unit_price'=>12.25])->assertCreated()->json('data.id');
+            $this->putJson('/api/v1/settings/inspection_fee',['value'=>12.50])->assertOk();
+            $this->asActor($other);
+            $this->postJson($url.'/parts',['part_id'=>$part,'quantity'=>6])->assertConflict();
+            $line=$this->postJson($url.'/parts',['part_id'=>$part,'quantity'=>2])->assertCreated()->json('data.id');
+            $this->assertDatabaseHas('spare_parts',['id'=>$part,'quantity'=>3]);
+            $this->deleteJson($url.'/parts/'.$line)->assertNoContent();
+            $this->assertDatabaseHas('spare_parts',['id'=>$part,'quantity'=>5]);
+            $this->patchJson($url.'/status',['status'=>'Unrepairable'])->assertOk();
+            $this->asActor($staff);
+            $invoice=$this->postJson($url.'/invoice')->assertCreated()->assertJsonPath('data.total_amount','12.50')->assertJsonPath('data.type','inspection')->json('data.id');
+            $this->postJson($url.'/invoice')->assertConflict();
+            $this->patchJson($url.'/status',['status'=>'Delivered'])->assertConflict();
+            $this->patchJson('/api/v1/invoices/'.$invoice.'/pay')->assertOk();
+            $this->patchJson($url.'/status',['status'=>'Delivered'])->assertOk();
+            $this->assertDatabaseHas('invoices',['id'=>$invoice,'status'=>'paid']);
+           }
+           public function testManagerEmployeeEditDeactivationAndLoginLogout(): void {
+            config(['mail.default'=>'array','mail.mailers.array.transport'=>'array','mail.from.address'=>'shop@example.test']);
+            $manager=$this->actor('manager','manager@example.test');
+            $this->asActor($manager);
+            $employee=$this->postJson('/api/v1/employees',['name'=>'New staff','email'=>'newstaff@example.test','phone'=>'0592222222','role'=>'staff'])->assertCreated()->json('data.id');
+            $this->putJson('/api/v1/employees/'.$employee,['name'=>'Updated staff','phone'=>'0593333333','role'=>'technician'])->assertOk();
+            $this->assertDatabaseHas('users',['id'=>$employee,'name'=>'Updated staff','role'=>'technician']);
+            $existing=$this->actor('staff','existing@example.test');
+            $this->withToken($manager->createToken('manager')->plainTextToken);
+            $token=$existing->createToken('revocable')->plainTextToken;
+            $this->patchJson('/api/v1/employees/'.$existing->id.'/status',['is_active'=>false])->assertOk();
+            $this->app['auth']->forgetGuards();$this->withToken($token)->getJson('/api/v1/auth/me')->assertUnauthorized();
+            $this->postJson('/api/v1/auth/login',['email'=>$existing->email,'password'=>'test-only-password'])->assertForbidden();
+            $this->asActor($manager);
+            $this->patchJson('/api/v1/employees/'.$existing->id.'/status',['is_active'=>true])->assertOk();
+            $this->app['auth']->forgetGuards();
+            $new=$this->postJson('/api/v1/auth/login',['email'=>$existing->email,'password'=>'test-only-password'])->assertOk()->json('token');
+            $this->app['auth']->forgetGuards();$this->withToken($new)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.id',$existing->id);
+            $this->postJson('/api/v1/auth/logout')->assertNoContent();
+            $this->app['auth']->forgetGuards();$this->getJson('/api/v1/auth/me')->assertUnauthorized();
+           }
+          }
+          PHPTEST
+          php -l tests/Feature/SupplementalAcceptanceTest.php
+      - run: vendor/bin/phpunit --filter SupplementalAcceptanceTest --testdox
