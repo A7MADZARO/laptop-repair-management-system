@@ -599,6 +599,21 @@ function App() {
       }}
     />
   );
+  const [catalogSearch, setCatalogSearch] = useState('');
+  useEffect(() => {
+    setCatalogSearch('');
+  }, [page, user?.id]);
+  const catalogRows =
+    page !== 'services'
+      ? data
+      : data.filter((row) => {
+          const active = row.is_active === true || Number(row.is_active) === 1;
+          return (
+            typeof row.name === 'string' &&
+            (manager || active) &&
+            row.name.toLowerCase().includes(catalogSearch.trim().toLowerCase())
+          );
+        });
   const editableCharges =
     selected &&
     !selected.invoice &&
@@ -932,6 +947,29 @@ function App() {
               <button>{tr('Create employee', 'إنشاء موظف')}</button>
             </form>
           )}
+          {page === 'services' && (
+            <div>
+              <label className="field">
+                <span>{tr('Search the service catalog', 'البحث في كتالوج الخدمات')}</span>
+                <input
+                  type="search"
+                  name="catalog_search"
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                />
+              </label>
+              {manager ? (
+                <button type="button" onClick={() => P('settings')}>
+                  {tr('Manage inspection fee', 'تعديل رسوم الفحص')}
+                </button>
+              ) : (
+                <p>{tr('Only active services are listed.', 'تظهر الخدمات النشطة فقط.')}</p>
+              )}
+              {!busy && !error && data.length > 0 && !catalogRows.length && (
+                <p role="status">{tr('No matching services.', 'لا توجد خدمات مطابقة.')}</p>
+              )}
+            </div>
+          )}
           {page === 'services' && manager && (
             <form
               onSubmit={(e) =>
@@ -963,7 +1001,7 @@ function App() {
             <p className="empty">{tr('No records to display', 'لا توجد سجلات لعرضها')}</p>
           )}
           <section>
-            {data.map((x, i) => (
+            {catalogRows.map((x, i) => (
               <article key={x.id || i}>
                 <strong>{x.order_number || x.name || x.key || x.type || x.status}</strong>
                 <dl>
