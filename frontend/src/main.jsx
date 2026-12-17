@@ -364,6 +364,13 @@ function App() {
     created_by: 'أنشأه',
     price_note: 'ملاحظة السعر',
   });
+  Object.assign(labels, {
+    stock_value: 'قيمة المخزون',
+    average_repair_time: 'متوسط زمن الإصلاح',
+    total: 'المجموع',
+    revenue: 'الإيرادات',
+    paid_invoices: 'الفواتير المدفوعة',
+  });
   const label = (x) => (ar ? labels[x] || x : x);
   useEffect(() => {
     if (!user || page !== 'orders') setIntakeId('');
@@ -417,6 +424,40 @@ function App() {
           sessionStorage.removeItem('token');
         });
   }, [token]);
+  const [appliedReport, setAppliedReport] = useState('');
+  const reportVersion = React.useRef(0);
+  useEffect(() => {
+    setAppliedReport('');
+    return () => {
+      reportVersion.current++;
+    };
+  }, [page, user?.id]);
+  async function applyDates(form) {
+    const values = form ? new FormData(form) : null;
+    const params = new URLSearchParams();
+    for (const key of ['from', 'to']) {
+      if (values?.get(key)) params.set(key, values.get(key));
+    }
+    if (params.get('from') && params.get('to') && params.get('to') < params.get('from')) {
+      E(
+        tr(
+          'Choose an end date on or after the start date.',
+          'تاريخ النهاية يجب ألا يسبق تاريخ البداية.',
+        ),
+      );
+      return;
+    }
+    const version = ++reportVersion.current;
+    try {
+      const path = page + (params.size ? '?' + params.toString() : '');
+      const response = await api(path);
+      if (version !== reportVersion.current) return;
+      D(response.data);
+      setAppliedReport(params.toString());
+    } catch {
+      /* Keep the last successful range and its matching export. */
+    }
+  }
   async function download(path, name) {
     try {
       const res = await fetch('/api/v1/' + path, {
@@ -818,10 +859,56 @@ function App() {
               }[page] || page,
             )}
           </h2>
-          {page.startsWith('reports/') && (
-            <button onClick={() => download(page + '?format=pdf', 'report.pdf')}>
-              {tr('Download PDF', 'تنزيل PDF')}
-            </button>
+          {manager && page.startsWith('reports/') && (
+            <div key={page}>
+              {page !== 'reports/stock' ? (
+                <>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      applyDates(e.currentTarget);
+                    }}
+                    onReset={() => applyDates(null)}
+                  >
+                    <label className="field">
+                      <span>{tr('From', 'من تاريخ')}</span>
+                      <input type="date" name="from" />
+                    </label>
+                    <label className="field">
+                      <span>{tr('To', 'إلى تاريخ')}</span>
+                      <input type="date" name="to" />
+                    </label>
+                    <button disabled={busy}>{tr('Apply dates', 'تطبيق الفترة')}</button>
+                    <button type="reset" disabled={busy}>
+                      {tr('All dates', 'كل التواريخ')}
+                    </button>
+                  </form>
+                  <p role="status">
+                    {tr('Showing', 'الفترة المعروضة')} ·{' '}
+                    {appliedReport ? (
+                      <bdi>
+                        {new URLSearchParams(appliedReport).get('from') || '…'} —{' '}
+                        {new URLSearchParams(appliedReport).get('to') || '…'}
+                      </bdi>
+                    ) : (
+                      tr('All dates', 'كل التواريخ')
+                    )}
+                  </p>
+                </>
+              ) : (
+                <p>{tr('Stock is a current snapshot.', 'المخزون يعرض الكميات الحالية.')}</p>
+              )}
+              <button
+                disabled={busy}
+                onClick={() => {
+                  const params = new URLSearchParams(page === 'reports/stock' ? '' : appliedReport);
+                  params.set('format', 'pdf');
+                  download(page + '?' + params.toString(), page.split('/')[1] + '.pdf');
+                }}
+              >
+                {tr('Download PDF', 'تنزيل PDF')}
+              </button>
+            </div>
           )}
           {page === 'orders' && !tech && (
             <form onSubmit={intake}>
@@ -1051,6 +1138,19 @@ function App() {
                       </React.Fragment>
                     ))}
                 </dl>
+                {page === 'reports/stock' && Number(x.quantity) === 0 && (
+                  <strong
+                    style={{
+                      display: 'inline-block',
+                      color: '#8c261b',
+                      background: '#fff0e8',
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                    }}
+                  >
+                    {tr('Out of stock', 'نفد المخزون')}
+                  </strong>
+                )}
                 {manager && page === 'parts' && (
                   <>
                     <form
