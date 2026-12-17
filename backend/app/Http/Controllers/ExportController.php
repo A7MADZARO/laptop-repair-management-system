@@ -6,7 +6,9 @@ use Mpdf\Mpdf;
 class ExportController {
  private function pdf(string $title,array $headers,array $rows,string $filename,bool $ar=false){
  $e=fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
- $html='<html dir="'.($ar?'rtl':'ltr').'"><meta charset="utf-8"><style>body{font-family:DejaVu Sans;font-size:11px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #aaa;padding:8px}th{background:#eee}</style><h1>'.$e($title).'</h1><table><thead><tr>';
+ // Keep ISO dates in reading order inside Arabic headings.
+ $heading = preg_replace('/\b\d{4}-\d{2}-\d{2}\b/', '<span dir="ltr" style="direction:ltr;unicode-bidi:embed">$0</span>', $e($title));
+ $html='<html dir="'.($ar?'rtl':'ltr').'"><meta charset="utf-8"><style>body{font-family:DejaVu Sans;font-size:11px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #aaa;padding:8px}th{background:#eee}</style><h1>'.$heading.'</h1><table><thead><tr>';
  foreach($headers as $h)$html.='<th>'.$e($h).'</th>';
  $html.='</tr></thead><tbody>';
  foreach($rows as $row){$html.='<tr>';foreach($row as $v)$html.='<td>'.$e($v).'</td>';$html.='</tr>';}
