@@ -3,6 +3,70 @@ import { createRoot } from 'react-dom/client';
 import './style.css';
 import { ServiceDesk } from './ServiceDesk';
 import { InvoicePanel } from './InvoicePanel';
+function NotificationLanguage({ token, user, tr, ar }) {
+  const [saved, setSaved] = useState(user.preferred_language || '');
+  const [value, setValue] = useState(saved || (ar ? 'ar' : 'en'));
+  const [state, setState] = useState('idle');
+  async function save(e) {
+    e.preventDefault();
+    setState('saving');
+    try {
+      const response = await fetch('/api/v1/auth/me', {
+        method: 'PATCH',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'Accept-Language': ar ? 'ar' : 'en',
+          Authorization: 'Bearer ' + token,
+        },
+        body: JSON.stringify({ preferred_language: value }),
+      });
+      if (!response.ok) throw Error();
+      const payload = await response.json();
+      if ((payload.data || payload.user)?.preferred_language !== value) throw Error();
+      setSaved(value);
+      setState('saved');
+    } catch {
+      setState('failed');
+    }
+  }
+  return (
+    <details>
+      <summary>{tr('Repair email language', 'لغة رسائل الصيانة')}</summary>
+      <form onSubmit={save}>
+        <label className="field">
+          <span>{tr('Email updates', 'إشعارات البريد')}</span>
+          <select
+            name="preferred_language"
+            disabled={state === 'saving'}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setState('idle');
+            }}
+          >
+            <option value="ar">العربية</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <button disabled={state === 'saving' || saved === value}>
+          {tr('Save preference', 'حفظ التفضيل')}
+        </button>
+      </form>
+      {state === 'saved' && (
+        <p role="status">{tr('Email language saved.', 'تم حفظ لغة الرسائل.')}</p>
+      )}
+      {state === 'failed' && (
+        <p role="alert">
+          {tr(
+            'Could not save the email language. Try again later.',
+            'تعذّر حفظ لغة الرسائل. حاول لاحقًا.',
+          )}
+        </p>
+      )}
+    </details>
+  );
+}
 function Assignment({ order, token, tr, onAssign }) {
   const [people, setPeople] = useState(null),
     [failed, setFailed] = useState(false),
@@ -381,6 +445,9 @@ function App() {
           <p>
             {user.name} · {label(user.role)}
           </p>
+          {user.role === 'customer' && (
+            <NotificationLanguage key={user.id} {...{ token, user, tr, ar }} />
+          )}
           <button
             className="desk-toggle"
             aria-expanded={deskOpen}
