@@ -131,6 +131,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "nonce",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Keep the emailed URL intact."
           }
         ],
         "security": [],
@@ -140,6 +148,9 @@
           },
           "403": {
             "description": "Role, signature or account rejected"
+          },
+          "409": {
+            "description": "Already verified or ineligible"
           },
           "429": {
             "description": "Rate limit reached"
@@ -181,7 +192,7 @@
             "description": "Role, signature or account rejected"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "description": "Already verified or ineligible"
           },
           "422": {
             "description": "Validation or transition rejected"
@@ -263,6 +274,48 @@
           },
           "403": {
             "description": "Role, signature or account rejected"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Save the customer notification language",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "preferred_language"
+                ],
+                "properties": {
+                  "preferred_language": {
+                    "type": "string",
+                    "enum": [
+                      "ar",
+                      "en"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user in data, including preferred_language"
+          },
+          "401": {
+            "description": "Missing or expired bearer token"
+          },
+          "403": {
+            "description": "Role, signature or account rejected"
+          },
+          "422": {
+            "description": "Language must be ar or en"
           }
         }
       }
@@ -2470,6 +2523,45 @@
           },
           "422": {
             "description": "Validation or transition rejected"
+          }
+        }
+      }
+    },
+    "/auth/resend-verification": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Resend customer verification email",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted regardless of account eligibility"
+          },
+          "422": {
+            "description": "Invalid email"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }
