@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PartEntry } from './PartEntry';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import { ServiceDesk } from './ServiceDesk';
@@ -871,29 +872,11 @@ function App() {
               )}
               {editableCharges && tech && (
                 <>
-                  <form
-                    onSubmit={(e) =>
-                      submit(e, 'orders/' + selected.id + '/parts', 'POST', (v) => ({
-                        part_id: Number(v.part_id),
-                        quantity: Number(v.quantity),
-                      }))
-                    }
-                  >
-                    <label className="field">
-                      <span>{label('part_id')}</span>
-                      <input
-                        name="part_id"
-                        type="number"
-                        min="1"
-                        required
-                        placeholder={tr('Part ID', 'رقم القطعة')}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>{label('quantity')}</span>
-                      <input name="quantity" type="number" min="1" required />
-                    </label>
-                    <button>{tr('Add part to order', 'إضافة قطعة للطلب')}</button>
+                  <form onSubmit={(e) => e.preventDefault()}>
+                    <PartEntry
+                      key={selected.id}
+                      {...{ api, tr, label, selected, token, load, refreshOrder }}
+                    />
                   </form>
                   <form
                     onSubmit={(e) =>
@@ -963,7 +946,8 @@ function App() {
               )}
               {selected.parts?.map((i) => (
                 <p key={i.id}>
-                  {label('parts')} #{i.part_id} × {i.quantity}{' '}
+                  {label('parts')} #{i.part_id} × {i.quantity} · {tr('Unit price', 'سعر الوحدة')}{' '}
+                  {Number(i.unit_price).toFixed(2)}{' '}
                   {tech && editableCharges && (
                     <button
                       onClick={() =>
