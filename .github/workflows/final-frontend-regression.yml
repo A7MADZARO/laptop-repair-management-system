@@ -1,0 +1,362 @@
+name: Final frontend regression (isolated)
+on:
+  push:
+    branches: [review/final-frontend-regression-20261217]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 289e4de42a95e4aeac11bc7217da2612f93ff268
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build exact production revision
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = 289e4de42a95e4aeac11bc7217da2612f93ff268
+          echo '289e4de42a95e4aeac11bc7217da2612f93ff268' > backend/revision.txt
+          docker build -t repair:regression .
+      - name: Start disposable MySQL, Mailpit and app
+        run: |
+          set -eu
+          docker network create regression
+          export DB_PASSWORD=$(openssl rand -hex 24)
+          export INITIAL_MANAGER_PASSWORD=$(openssl rand -hex 24)
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          docker run -d --network regression --name db -e MYSQL_DATABASE=repair -e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" -e MYSQL_USER=repair -e MYSQL_PASSWORD="$DB_PASSWORD" mysql:8.4
+          docker run -d --network regression --name mailpit -p 127.0.0.1:8025:8025 axllent/mailpit:latest
+          for i in {1..60}; do
+            docker exec db mysqladmin ping --protocol=tcp -h 127.0.0.1 --silent && break
+            sleep 2
+          done
+          docker run -d --name web --network regression -p 127.0.0.1:8080:8080 -e DB_HOST=db -e DB_CONNECTION=mysql -e DB_DATABASE=repair -e DB_USERNAME=repair -e DB_PASSWORD -e APP_KEY -e APP_URL=http://127.0.0.1:8080 -e INITIAL_MANAGER_EMAIL=manager@example.test -e INITIAL_MANAGER_PASSWORD -e MAIL_MAILER=smtp -e MAIL_HOST=mailpit -e MAIL_PORT=1025 -e MAIL_FROM_ADDRESS=repair@example.test repair:regression
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/api/v1/ready | jq -e '.revision == "289e4de42a95e4aeac11bc7217da2612f93ff268"'
+          export DEMO_PASSWORD=$(openssl rand -hex 18)
+          echo "::add-mask::$DEMO_PASSWORD"
+          printf '%s' "$DEMO_PASSWORD" > "$RUNNER_TEMP/regression-password"
+          docker exec -e APP_ENV=testing -e DEMO_PASSWORD web php artisan db:seed --force
+      - name: Execute real browser and API regression
+        run: |
+          set -eu
+          npm install --no-save playwright@1.56.1
+          cat > .full-regression.mjs <<'REGRESSION_SCRIPT'
+          import { chromium } from 'playwright';
+          import assert from 'node:assert/strict';
+          import { readFile } from 'node:fs/promises';
+          import { execFileSync } from 'node:child_process';
+          const baseURL='http://127.0.0.1:8080', apiURL=baseURL+'/api/v1/', mailURL='http://127.0.0.1:8025/api/v1/';
+          const password=process.env.DEMO_PASSWORD;
+          assert(password);
+          const browser=await chromium.launch({channel:'chrome'});
+          const errors=[];
+          const pass=(name)=>console.log('PASS: '+name);
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          const button=(p,name)=>p.getByRole('button',{name,exact:true});
+          const nav=(p,name)=>p.locator('nav').getByRole('button',{name,exact:true});
+          async function page(viewport){
+           const p=await browser.newPage({baseURL,acceptDownloads:true,viewport:viewport||{width:1280,height:900}});
+           p.setDefaultTimeout(20000);
+           p.on('pageerror',err=>errors.push(String(err)));
+           await p.goto('/');
+           return p;
+          }
+          async function click(p,method,route,control,expected){
+           const [r]=await Promise.all([p.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/'+route&&r.request().method()===method),control.click()]);
+           assert.equal(r.status(),expected,method+' '+route);
+           return r;
+          }
+          async function login(p,email){
+           await p.locator('input[name=email]').fill(email);
+           await p.locator('input[name=password]').fill(password);
+           const response=await click(p,'POST','auth/login',button(p,'Login'),200);
+           await p.locator('nav').waitFor();
+           await p.waitForFunction(()=>!!sessionStorage.getItem('token'));
+           return (await response.json()).user;
+          }
+          async function api(p,path,method='GET',data,expected=200){
+           const token=p?await p.evaluate(()=>sessionStorage.getItem('token')):null;
+           const res=await fetch(apiURL+path,{method,headers:{Accept:'application/json','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(data?{body:JSON.stringify(data)}:{})});
+           assert.equal(res.status,expected,method+' '+path);
+           if(res.status===204)return null;
+           if((res.headers.get('content-type')||'').includes('application/pdf'))return Buffer.from(await res.arrayBuffer());
+           return res.json();
+          }
+          async function messages(){
+           const r=await fetch(mailURL+'messages');assert(r.ok);return (await r.json()).messages||[];
+          }
+          async function mailLink(email,subject,minimum=1){
+           for(let i=0;i<30;i++){
+            const list=(await messages()).filter(m=>m.Subject===subject&&(m.To||[]).some(t=>t.Address===email));
+            if(list.length>=minimum){
+             const r=await fetch(mailURL+'message/'+list[0].ID);assert(r.ok);const m=await r.json();
+             const link=m.Text?.match(/https?:\/\/[^\s<>]+/)?.[0];assert(link,'signed link missing');
+             assert.equal(new URL(link).origin,baseURL,'mail links must stay on isolated server');
+             return link;
+            }await sleep(1000);
+           }throw Error('Mailpit message not received: '+subject);
+          }
+          async function manage(p,order){
+           const card=p.locator('section > article').filter({hasText:order.order_number}).first();
+           await click(p,'GET','orders/'+order.id,card.getByRole('button',{name:'Manage',exact:true}),200);
+           await p.getByText('Current status:',{exact:false}).first().waitFor();
+          }
+          async function change(p,order,status){
+           await p.locator('select[name=status]').selectOption(status);
+           await click(p,'PATCH','orders/'+order.id+'/status',button(p,'Change status'),200);
+           await p.getByText('Current status: '+status,{exact:true}).waitFor();
+          }
+          async function pdf(p,control){
+           const [d]=await Promise.all([p.waitForEvent('download'),control.click()]);
+           const b=await readFile(await d.path());
+           assert.equal(b.subarray(0,5).toString(),'%PDF-');assert(b.length>500);return b.length;
+          }
+          const email='regression-customer@example.test',phone='0599900123',serial='FINAL-REGRESSION-123';
+          const booking={device:{brand:'Dell',model:'Latitude',serial_number:serial},fault_description:'Power failure'};
+          try{
+           const customer=await page();
+           const register=async()=>{
+            await button(customer,'Register').click();
+            const form=customer.locator('form').filter({has:customer.locator('input[name=password_confirmation]')});
+            for(const [k,v] of Object.entries({name:'Regression Customer',email,phone,password,password_confirmation:password}))await form.locator('input[name='+k+']').fill(v);
+            return form;
+           };
+           let form=await register();
+           const reg=await click(customer,'POST','auth/register',form.getByRole('button',{name:'Register',exact:true}),201);
+           const newUser=(await reg.json()).data;
+           await customer.getByText('Registration successful. Check your email.',{exact:true}).waitFor();
+           await mailLink(email,'Verify your account');
+           form=await register();
+           await click(customer,'POST','auth/register',form.getByRole('button',{name:'Register',exact:true}),422);
+           await customer.getByText('This email is already registered. Sign in or request a new link.',{exact:true}).waitFor();
+           await form.getByRole('button',{name:'Resend verification link',exact:true}).click();
+           assert.equal(await customer.locator('input[type=email]').inputValue(),email);
+           await click(customer,'POST','auth/resend-verification',button(customer,'Send new link'),202);
+           const link=await mailLink(email,'Verify your account',2);
+           const verify=await page();
+           assert.equal((await verify.goto(link)).status(),200);
+           assert.equal((await verify.goto(link)).status(),409);
+           const expired=new URL(link);expired.searchParams.set('expires','1');
+           assert.equal((await verify.goto(expired.href)).status(),403);
+           await verify.close();
+           pass('registration, duplicate rejection, resend, signed verification, replay and invalid-expiry rejection');
+           await login(customer,email);
+           await customer.getByText('You have no repairs yet.',{exact:true}).waitFor();
+           await button(customer,'Book a repair').click();
+           await customer.waitForFunction(()=>document.activeElement?.name==='brand');
+           await customer.getByText('Repair email language',{exact:true}).click();
+           await customer.locator('select[name=preferred_language]').selectOption('ar');
+           await click(customer,'PATCH','auth/me',button(customer,'Save preference'),200);
+           await customer.getByText('Email language saved.',{exact:true}).waitFor();
+           await customer.reload();await customer.locator('nav').waitFor();
+           await customer.getByText('Repair email language',{exact:true}).click();
+           assert.equal(await customer.locator('select[name=preferred_language]').inputValue(),'ar');
+           pass('customer-only language preference persists on browser reload, empty-state booking');
+           for(const [k,v] of Object.entries({...booking.device,fault_description:booking.fault_description}))await customer.locator('input[name='+k+']').fill(v);
+           const created=await click(customer,'POST','orders',button(customer,'Create order'),201);
+           const order=(await created.json()).data;
+           const card=customer.locator('section > article').filter({hasText:order.order_number}).first();
+           await card.getByText(serial,{exact:true}).waitFor();
+           assert((await card.innerText()).includes('Dell Latitude'));
+           await api(customer,'orders','POST',booking,409);
+           await api(customer,'orders/'+order.id+'/confirm','PATCH',undefined,403);
+           pass('online booking, duplicate serial blocked, device details, unauthorized confirmation blocked');
+           const manager=await page();await login(manager,'manager@example.test');
+           const part=(await api(manager,'parts','POST',{name:'Regression part',quantity:5,unit_price:12.25},201)).data;
+           const zero=(await api(manager,'parts','POST',{name:'Regression empty part',quantity:0,unit_price:8},201)).data;
+           const service=(await api(manager,'services','POST',{name:'Regression catalog service',approx_price:60},201)).data;
+           const inactive=(await api(manager,'services','POST',{name:'Regression inactive service',approx_price:25,is_active:false},201)).data;
+           const employee=(await api(manager,'employees','POST',{name:'Regression Employee',email:'regression-employee@example.test',phone:'0599900124',role:'technician'},201)).data;
+           const invite=await mailLink('regression-employee@example.test','Activate your employee account');
+           const activation=await page();assert.equal((await activation.goto(invite)).status(),200);
+           await activation.locator('input[name=password]').fill(password);
+           await activation.locator('input[name=password_confirmation]').fill(password);
+           const [activated]=await Promise.all([activation.waitForResponse(r=>r.request().method()==='POST'&&r.url()===invite),button(activation,'Activate').click()]);
+           assert.equal(activated.status(),200);
+           const reused=await fetch(invite,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({password,password_confirmation:password})});
+           assert.equal(reused.status,409);await activation.close();
+           pass('manager inventory and catalog setup, employee invitation and single-use activation');
+           const staff=await page();await login(staff,'staff@example.test');
+           const technician=await page();const technicianUser=await login(technician,'technician@example.test');
+           await click(staff,'GET','customers',nav(staff,'customers'),200);
+           let customerForm=staff.locator('form').filter({has:button(staff,'Create customer')});
+           for(const [k,v] of Object.entries({name:'Regression Customer',phone,email}))await customerForm.locator('input[name='+k+']').fill(v);
+           let customerPosts=0;const onRequest=req=>{if(req.method()==='POST'&&new URL(req.url()).pathname==='/api/v1/customers')customerPosts++};
+           staff.on('request',onRequest);await customerForm.getByRole('button',{name:'Create customer',exact:true}).click();
+           const pick=staff.getByRole('button',{name:'Use customer #'+newUser.id,exact:true});await pick.waitFor();
+           assert.equal(customerPosts,0);staff.off('request',onRequest);
+           await pick.click();await staff.locator('input[name=customer_id]').waitFor();
+           assert.equal(await staff.locator('input[name=customer_id]').inputValue(),String(newUser.id));
+           for(const [k,v] of Object.entries({...booking.device,fault_description:booking.fault_description}))await staff.locator('input[name='+k+']').fill(v);
+           await button(staff,'Create order').click();
+           await staff.getByText('This device already has an open order',{exact:false}).waitFor();
+           assert((await staff.locator('[role=alert]').innerText()).includes(order.order_number));
+           pass('walk-in duplicate phone/email lookup, customer selection and open serial detection');
+           const searchForm=staff.getByRole('search');
+           for(const search of [phone,serial,order.order_number]){
+            await searchForm.locator('input[name=search]').fill(search);
+            await click(staff,'GET','orders',button(staff,'Search orders'),200);
+            await staff.locator('section > article').filter({hasText:order.order_number}).first().waitFor();
+           }
+           await searchForm.locator('input[name=search]').fill('unmatched-123');
+           await click(staff,'GET','orders',button(staff,'Search orders'),200);
+           await staff.getByText('No records to display',{exact:true}).waitFor();
+           await click(staff,'GET','orders',button(staff,'Clear filters'),200);
+           await manage(staff,order);
+           await click(staff,'PATCH','orders/'+order.id+'/confirm',button(staff,'Confirm booking to assign a technician'),200);
+           await staff.getByText('Current status: Received',{exact:true}).waitFor();
+           await technician.reload();await technician.locator('nav').waitFor();
+           const ts=technician.getByRole('search');
+           await ts.locator('input[name=search]').fill(phone);await ts.locator('input[name=unassigned]').check();
+           await click(technician,'GET','orders',button(technician,'Search orders'),200);
+           await technician.locator('section > article').filter({hasText:order.order_number}).first().waitFor();
+           await staff.locator('select[name=technician]').selectOption(String(technicianUser.id));
+           await click(staff,'PATCH','orders/'+order.id+'/assign',button(staff,'Assign'),200);
+           await staff.getByText('Technician assigned',{exact:true}).waitFor();
+           await click(technician,'GET','orders',button(technician,'Search orders'),200);
+           await technician.getByText('No records to display',{exact:true}).waitFor();
+           await click(technician,'GET','orders',button(technician,'Clear filters'),200);
+           await manage(technician,order);
+           assert(await button(technician,'Claim').isDisabled());
+           await api(technician,'orders/'+order.id+'/claim','PATCH',undefined,409);
+           await api(technician,'orders/'+order.id+'/status','PATCH',{status:'Ready'},422);
+           pass('staff/technician queue search, reset, unassigned filter, confirmation, assignment and invalid transitions');
+           await change(technician,order,'Under Diagnosis');
+           await technician.locator('input[name=note]').fill('Diagnosed power connector');
+           await click(technician,'POST','orders/'+order.id+'/notes',button(technician,'Add note'),201);
+           await technician.getByText('Diagnosed power connector',{exact:true}).waitFor();
+           await technician.reload();await technician.locator('nav').waitFor();await manage(technician,order);
+           const notes=technician.locator('[aria-label="Diagnosis notes"]');
+           await notes.getByText('Diagnosed power connector',{exact:true}).waitFor();
+           assert((await notes.innerText()).includes(technicianUser.name));
+           assert((await api(customer,'orders/'+order.id)).data.notes===undefined);
+           pass('assigned technician note, author, refresh persistence and customer privacy');
+           await technician.locator('select[name=part_id]').selectOption(String(part.id));
+           await technician.locator('input[name=quantity]').fill('6');
+           await technician.getByText('Insufficient stock',{exact:true}).waitFor();
+           assert(await button(technician,'Add part to order').isDisabled());
+           await api(technician,'orders/'+order.id+'/parts','POST',{part_id:part.id,quantity:6},409);
+           await click(technician,'PATCH','orders/'+order.id+'/status',button(technician,'Set Waiting for Part'),200);
+           await technician.getByText('Current status: Waiting for Part',{exact:true}).waitFor();
+           await change(technician,order,'Under Repair');
+           await technician.locator('select[name=part_id]').selectOption(String(part.id));
+           await technician.locator('input[name=quantity]').fill('1');
+           const added=await click(technician,'POST','orders/'+order.id+'/parts',button(technician,'Add part to order'),201);
+           const item=(await added.json()).data;
+           await technician.getByText('Unit price 12.25',{exact:false}).first().waitFor();
+           await click(technician,'DELETE','orders/'+order.id+'/parts/'+item.id,button(technician,'Remove').first(),204);
+           assert.equal((await api(manager,'parts')).data.find(p=>p.id===part.id).quantity,5);
+           await technician.locator('select[name=part_id]').selectOption(String(part.id));
+           await technician.locator('input[name=quantity]').fill('2');
+           await click(technician,'POST','orders/'+order.id+'/parts',button(technician,'Add part to order'),201);
+           assert.equal((await api(manager,'parts')).data.find(p=>p.id===part.id).quantity,3);
+           pass('stock shortage and explicit Waiting for Part, restoration, two units at 12.25, remaining stock 3');
+           assert.equal(await technician.locator('select[name=service_id] option[value="'+inactive.id+'"]').count(),0);
+           await technician.locator('select[name=service_id]').selectOption(String(service.id));
+           assert.equal(await technician.locator('input[name=price]').first().inputValue(),'60.00');
+           await technician.locator('input[name=price]').first().fill('50.75');
+           await technician.locator('input[name=price_note]').first().fill('Agreed price');
+           const serviceResult=await click(technician,'POST','orders/'+order.id+'/services',button(technician,'Add service'),201);
+           assert.equal(Number((await serviceResult.json()).data.price),50.75);
+           const hidden=await api(technician,'services');assert(!hidden.data.some(s=>s.id===inactive.id));
+           assert((await api(manager,'services')).data.some(s=>s.id===inactive.id));
+           await technician.locator('select[name=service_id]').selectOption('custom');
+           await technician.locator('input[name=custom_name]').fill('Temporary labor');
+           await technician.locator('input[name=price]').first().fill('1.00');
+           const custom=await click(technician,'POST','orders/'+order.id+'/services',button(technician,'Add service'),201);
+           const customID=(await custom.json()).data.id;
+           await api(technician,'orders/'+order.id+'/services/'+customID,'DELETE',undefined,204);
+           await technician.reload();await technician.locator('nav').waitFor();await manage(technician,order);
+           await change(technician,order,'Ready');
+           pass('active service catalog, hidden inactive service, price override, custom service and Ready');
+           await staff.reload();await staff.locator('nav').waitFor();await manage(staff,order);
+           const invoiceResponse=await click(staff,'POST','orders/'+order.id+'/invoice',button(staff,'Issue invoice'),201);
+           const invoice=(await invoiceResponse.json()).data;
+           assert.equal(Number(invoice.total_amount),75.25);
+           await api(staff,'orders/'+order.id+'/invoice','POST',undefined,409);
+           await customer.reload();await customer.locator('nav').waitFor();await manage(customer,order);
+           await customer.getByText('Total 75.25',{exact:true}).waitFor();
+           assert(await pdf(customer,button(customer,'Save PDF'))>500);
+           await api(staff,'orders/'+order.id+'/status','PATCH',{status:'Delivered'},409);
+           assert.equal(await staff.locator('select[name=status] option[value=Delivered]').count(),0);
+           await click(staff,'PATCH','invoices/'+invoice.id+'/pay',button(staff,'Record payment'),200);
+           await staff.getByText('Payment recorded',{exact:true}).waitFor();
+           await change(staff,order,'Delivered');
+           await customer.reload();await customer.locator('nav').waitFor();await manage(customer,order);
+           await customer.getByText('Current status: Delivered',{exact:true}).waitFor();
+           await customer.getByText('Total 75.25',{exact:true}).waitFor();
+           await click(customer,'GET','orders/'+order.id+'/history',button(customer,'Status history'),200);
+           const history=(await api(customer,'orders/'+order.id+'/history')).data;
+           for(const status of ['Booked','Received','Under Diagnosis','Waiting for Part','Under Repair','Ready','Delivered'])assert(history.some(h=>h.to_status===status&&h.changed_at));
+           assert(history.some(h=>h.to_status==='Delivered'&&h.changed_by));
+           pass('invoice 75.25, customer PDF, duplicate invoice blocked, unpaid delivery blocked, paid delivery, history persisted');
+           const reportDay=new Date().toISOString().slice(0,10);
+           await click(manager,'GET','reports/revenue',nav(manager,'reports/revenue'),200);
+           await manager.locator('input[name=from]').fill(reportDay);await manager.locator('input[name=to]').fill(reportDay);
+           await click(manager,'GET','reports/revenue',button(manager,'Apply dates'),200);
+           const revenue=(await api(manager,'reports/revenue?from='+reportDay+'&to='+reportDay)).summary;
+           assert.equal(Number(revenue.revenue),75.25);
+           await manager.locator('input[name=to]').fill('2000-01-01');await button(manager,'Apply dates').click();
+           await manager.getByText('Choose an end date on or after the start date.',{exact:true}).waitFor();
+           const [reportDownload,reportResponse]=await Promise.all([manager.waitForEvent('download'),manager.waitForResponse(r=>r.url().includes('/reports/revenue?')&&r.url().includes('format=pdf')),button(manager,'Download PDF').click()]);
+           assert.equal(reportResponse.status(),200);
+           const params=new URL(reportResponse.url()).searchParams;
+           assert.equal(params.get('from'),reportDay);assert.equal(params.get('to'),reportDay);
+           assert.equal((await readFile(await reportDownload.path())).subarray(0,5).toString(),'%PDF-');
+           await click(manager,'GET','reports/stock',nav(manager,'reports/stock'),200);
+           await manager.locator('section > article').filter({hasText:'Regression empty part'}).getByText('Out of stock',{exact:true}).waitFor();
+           await api(customer,'reports/revenue','GET',undefined,403);
+           pass('manager date filters, invalid range, matching PDF, revenue 75.25, zero-stock indicator, role denial');
+           await button(customer,'العربية').click();
+           await customer.waitForFunction(()=>document.documentElement.dir==='rtl'&&document.documentElement.lang==='ar');
+           await customer.setViewportSize({width:390,height:844});
+           await customer.getByRole('heading',{name:'محل صيانة اللابتوب'}).waitFor();
+           await button(customer,'English').click();
+           await customer.waitForFunction(()=>document.documentElement.dir==='ltr');
+           pass('Arabic RTL and English LTR at mobile viewport');
+           execFileSync('docker',['exec','web','php','artisan','notifications:send'],{stdio:'pipe'});
+           let arabic=[];
+           for(let i=0;i<30;i++){
+            arabic=(await messages()).filter(m=>(m.Subject||'').includes(order.order_number)&&(m.To||[]).some(t=>t.Address===email));
+            if(arabic.length>=7)break;await sleep(1000);
+           }
+           assert(arabic.length>=7,'expected seven status messages');
+           const bodies=await Promise.all(arabic.map(async m=>(await (await fetch(mailURL+'message/'+m.ID)).json()).Text));
+           assert(bodies.some(t=>t.includes('تم الحجز')&&t.includes(order.order_number)));
+           assert(bodies.some(t=>t.includes('تم التسليم')&&t.includes(order.order_number)));
+           await customer.getByText('Repair email language',{exact:true}).click();
+           await customer.locator('select[name=preferred_language]').selectOption('en');
+           await click(customer,'PATCH','auth/me',button(customer,'Save preference'),200);
+           const second=(await api(customer,'orders','POST',{device_id:order.device_id,fault_description:'Second repair'},201)).data;
+           execFileSync('docker',['exec','web','php','artisan','notifications:send'],{stdio:'pipe'});
+           let english=false;
+           for(let i=0;i<30;i++){english=(await messages()).some(m=>(m.Subject||'').includes('Repair order update: '+second.order_number));if(english)break;await sleep(1000);}
+           assert(english,'English notification missing');
+           pass('Arabic status snapshot emails including booked/delivered, English email, delivered device reuse');
+           await click(customer,'POST','auth/logout',button(customer,'Logout'),204);
+           await customer.getByRole('heading',{name:'Sign in'}).waitFor();
+           assert.deepEqual(errors,[]);
+           pass('logout and zero browser JavaScript exceptions');
+           console.log('FULL REGRESSION PASSED; invoice=75.25; stock=3; main='+process.env.REVISION);
+          }finally{await browser.close();}
+                    REGRESSION_SCRIPT
+          DEMO_PASSWORD="$(cat "$RUNNER_TEMP/regression-password")" REVISION=289e4de42a95e4aeac11bc7217da2612f93ff268 node .full-regression.mjs
+      - name: Verify deployed revision and endpoints (read only)
+        if: always()
+        run: |
+          set -eu
+          url=https://repair-production-a67017b0.up.railway.app
+          for path in / /api/v1/health /api/v1/ready /docs.html /openapi.json; do
+            echo "$path"
+            curl -fsS --max-time 30 --retry 2 "$url$path" -o "$RUNNER_TEMP/response"
+            test -s "$RUNNER_TEMP/response"
+          done
+          curl -fsS "$url/api/v1/ready"
+          curl -fsS "$url/api/v1/ready" | jq -e '.revision == "289e4de42a95e4aeac11bc7217da2612f93ff268"'
+      - if: failure()
+        run: docker ps -a && docker logs --tail 50 web
