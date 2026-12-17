@@ -485,6 +485,28 @@ function App() {
   const staff = ['staff', 'manager'].includes(user?.role),
     manager = user?.role === 'manager',
     tech = user?.role === 'technician';
+  const [noteAuthors, setNoteAuthors] = useState({});
+  const needsAuthors = staff && selected?.notes?.some(
+    (note) => !note.technician_name && !note.technician?.name
+  );
+  useEffect(() => {
+    setNoteAuthors({});
+    if (!needsAuthors) return;
+    const controller = new AbortController();
+    fetch('/api/v1/technicians', {
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const { data } = await response.json();
+        if (!controller.signal.aborted) {
+          setNoteAuthors(Object.fromEntries(data.map((person) => [person.id, person.name])));
+        }
+      })
+      .catch(() => { /* Keep the recorded identifier if the directory is unavailable. */ });
+    return () => controller.abort();
+  }, [token, needsAuthors]);
   function focusForm(selector) {
     requestAnimationFrame(() => {
       const el = document.querySelector(selector);
@@ -1113,6 +1135,35 @@ function App() {
                     )}
                 </>
               )}
+              {(staff || tech) && (
+                <div aria-label={tr('Diagnosis notes', 'ملاحظات التشخيص')}>
+                  <h4>{tr('Diagnosis notes', 'ملاحظات التشخيص')}</h4>
+                  {selected.notes?.length ? (
+                    <ol>
+                      {selected.notes.map((note) => {
+                        const author =
+                          note.technician?.name ||
+                          note.technician_name ||
+                            (staff && noteAuthors[note.technician_id]) ||
+                          (Number(note.technician_id) === Number(user.id) ? user.name : null) ||
+                          (note.technician_id
+                            ? tr('Technician', 'الفنّي') + ' #' + note.technician_id
+                            : tr('Unknown technician', 'فنّي غير معروف'));
+                        return (
+                          <li key={note.id}>
+                            <strong>{author}</strong> · <time dir="ltr">{note.created_at}</time>
+                            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                              {note.note}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : (
+                    <p>{tr('No diagnosis notes yet.', 'لا توجد ملاحظات تشخيص بعد.')}</p>
+                  )}
+                </div>
+              )}
               {tech && (
                 <>
                   <button
@@ -1127,13 +1178,21 @@ function App() {
                   >
                     {tr('Claim', 'استلام الطلب')}
                   </button>
-                  <form onSubmit={(e) => submit(e, 'orders/' + selected.id + '/notes', 'POST')}>
-                    <label className="field">
-                      <span>{label('note')}</span>
-                      <input name="note" required />
-                    </label>
-                    <button>{tr('Add note', 'إضافة ملاحظة')}</button>
-                  </form>
+                  {editableCharges && (
+                    <form
+                      onSubmit={(e) =>
+                        submit(e, 'orders/' + selected.id + '/notes', 'POST', (v) => ({
+                          note: v.note.trim(),
+                        }))
+                      }
+                    >
+                      <label className="field">
+                        <span>{label('note')}</span>
+                        <input name="note" required maxLength={5000} pattern=".*\S.*" />
+                      </label>
+                      <button>{tr('Add note', 'إضافة ملاحظة')}</button>
+                    </form>
+                  )}
                 </>
               )}
               {nextStatuses.length > 0 && (
