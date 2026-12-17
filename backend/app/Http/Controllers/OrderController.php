@@ -19,7 +19,23 @@ class OrderController {
  }));
  return ['data'=>$o];}
  public function devices(Request $r){$u=$r->user();$q=Device::query();if($u->role==='customer')$q->where('customer_id',$u->id);else{abort_unless($this->staff($u),403);if($r->filled('customer_id'))$q->where('customer_id',$r->customer_id);}return ['data'=>$q->get()];}
- public function store(Request $r){$u=$r->user();abort_unless($u->role==='customer'||$this->staff($u),403);$v=$r->validate(['customer_id'=>'nullable|integer|exists:users,id','device_id'=>'required_without:device|integer|exists:devices,id','device.brand'=>'required_without:device_id|string|max:255','device.model'=>'required_without:device_id|string|max:255','device.serial_number'=>'required_without:device_id|string|max:255','fault_description'=>'required|string|max:5000']);return DB::transaction(function()use($u,$v){$cid=$u->role==='customer'?$u->id:($v['customer_id']??null);abort_unless(User::where('id',$cid)->where('role','customer')->exists(),422);$d=isset($v['device_id'])?Device::where('customer_id',$cid)->lockForUpdate()->findOrFail($v['device_id']):Device::create(array_merge($v['device'],['customer_id'=>$cid]));abort_if(RepairOrder::where('device_id',$d->id)->whereNotIn('status',['Delivered','Cancelled'])->exists(),409,'Device already has an open order');$online=$u->role==='customer';$o=RepairOrder::create(['order_number'=>'RO-'.Str::uuid(),'device_id'=>$d->id,'created_by'=>$u->id,'status'=>$online?'Booked':'Received','source'=>$online?'online':'walk_in','fault_description'=>$v['fault_description'],'received_at'=>$online?null:now()]);event(new OrderStatusChanged($o,null,$u->id));return response()->json(['data'=>$o],201);});}
+ public function store(Request $r){$u=$r->user();abort_unless($u->role==='customer'||$this->staff($u),403);$v=$r->validate(['customer_id'=>'nullable|integer|exists:users,id','device_id'=>'required_without:device|integer|exists:devices,id','device.brand'=>'required_without:device_id|string|max:255','device.model'=>'required_without:device_id|string|max:255','device.serial_number'=>'required_without:device_id|string|max:255','fault_description'=>'required|string|max:5000']);return DB::transaction(function()use($u,$v){$cid=$u->role==='customer'?$u->id:($v['customer_id']??null);abort_unless(User::where('id',$cid)->where('role','customer')->exists(),422);
+   if (isset($v['device_id'])) {
+     $d = Device::where('customer_id', $cid)->lockForUpdate()->findOrFail($v['device_id']);
+   } else {
+     $device = $v['device'];
+     $serial = ['serial_number' => $device['serial_number']];
+     // Use the unique serial index even when two bookings arrive together.
+     Device::query()->lockForUpdate()->firstOrCreate($serial, [
+       'customer_id' => $cid, 'brand' => $device['brand'], 'model' => $device['model'],
+     ]);
+     $d = Device::where($serial)->lockForUpdate()->firstOrFail();
+     abort_if((int)$d->customer_id !== (int)$cid, 409, 'Serial number belongs to another customer.');
+   }
+   $open = RepairOrder::where('device_id', $d->id)
+     ->whereNotIn('status', ['Delivered','Cancelled'])->lockForUpdate()->first();
+   abort_if($open !== null, 409, 'Device already has an open order');
+   $online=$u->role==='customer';$o=RepairOrder::create(['order_number'=>'RO-'.Str::uuid(),'device_id'=>$d->id,'created_by'=>$u->id,'status'=>$online?'Booked':'Received','source'=>$online?'online':'walk_in','fault_description'=>$v['fault_description'],'received_at'=>$online?null:now()]);event(new OrderStatusChanged($o,null,$u->id));return response()->json(['data'=>$o],201);}, 3);}
  public function assign(Request $r,int $id){abort_unless($this->staff($r->user()),403);$v=$r->validate(['technician_id'=>'required|integer|exists:users,id']);abort_unless(User::where('id',$v['technician_id'])->where('role','technician')->where('is_active',true)->exists(),422,'Select an active technician');return DB::transaction(function()use($id,$v){$o=RepairOrder::lockForUpdate()->findOrFail($id);abort_if($o->status==='Booked',409,'Confirm the booking before assigning a technician');abort_if(in_array($o->status,['Delivered','Cancelled']),409,'This order is closed');$o->update($v);return ['data'=>$o];});}
  public function claim(Request $r,int $id){abort_unless($r->user()->role==='technician',403);return DB::transaction(function()use($r,$id){$o=RepairOrder::lockForUpdate()->findOrFail($id);abort_unless($o->status==='Received'&&!$o->technician_id,409);$o->update(['technician_id'=>$r->user()->id]);return ['data'=>$o];});}
  public function confirm(Request $r,int $id){return $this->change($r,$id,'Received');}
