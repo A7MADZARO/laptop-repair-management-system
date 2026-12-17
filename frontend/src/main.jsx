@@ -244,6 +244,63 @@ function App() {
       S(j.data);
     }
   }
+  const [checkingDevice, checkDevice] = useState(false);
+  async function intake(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const v = Object.fromEntries(new FormData(form));
+    const serial = v.serial_number.trim();
+    const device = { brand: v.brand, model: v.model, serial_number: serial };
+    const payload = { fault_description: v.fault_description, device };
+    if (!staff) return submit(e, 'orders', 'POST', () => payload);
+    checkDevice(true);
+    N('');
+    try {
+      payload.customer_id = Number(v.customer_id);
+      const { data: devices } = await api('devices?customer_id=' + payload.customer_id);
+      const sameSerial = (d) => d?.serial_number?.trim().toLowerCase() === serial.toLowerCase();
+      const existing = devices.find(sameSerial);
+      if (existing) {
+        let page = 1;
+        while (true) {
+          const result = await api(
+            'orders?' + new URLSearchParams({ search: serial, page, per_page: 100 }),
+          );
+          const open = result.data.find(
+            (o) =>
+              Number(o.device_id) === Number(existing.id) &&
+              !['Cancelled', 'Delivered'].includes(o.status),
+          );
+          if (open) {
+            E(
+              tr('This device already has an open order', 'يوجد طلب مفتوح لهذا الجهاز') +
+                ' · ' +
+                open.order_number,
+            );
+            return;
+          }
+          if (page >= Number(result.meta?.last_page || 1)) break;
+          page++;
+        }
+        delete payload.device;
+        payload.device_id = existing.id;
+      }
+      const response = await api('orders', 'POST', payload);
+      form.reset();
+      await load();
+      N(tr('Order received', 'تم استلام الطلب') + ' · ' + response.data.order_number);
+    } catch (err) {
+      if (/serial|duplicate|already has an open|SQLSTATE/i.test(err.message))
+        E(
+          tr(
+            'Check the serial number, device owner and open repairs before retrying.',
+            'راجع الرقم التسلسلي ومالك الجهاز والطلبات المفتوحة قبل المحاولة.',
+          ),
+        );
+    } finally {
+      checkDevice(false);
+    }
+  }
   const staff = ['staff', 'manager'].includes(user?.role),
     manager = user?.role === 'manager',
     tech = user?.role === 'technician';
@@ -439,15 +496,7 @@ function App() {
             </button>
           )}
           {page === 'orders' && !tech && (
-            <form
-              onSubmit={(e) =>
-                submit(e, 'orders', 'POST', (v) => ({
-                  ...(staff ? { customer_id: Number(v.customer_id) } : {}),
-                  device: { brand: v.brand, model: v.model, serial_number: v.serial_number },
-                  fault_description: v.fault_description,
-                }))
-              }
-            >
+            <form onSubmit={intake}>
               {staff && (
                 <label className="field">
                   <span>{label('customer_id')}</span>
@@ -471,7 +520,7 @@ function App() {
                   />
                 </label>
               ))}
-              <button disabled={busy}>{tr('Create order', 'إنشاء طلب')}</button>
+              <button disabled={busy || checkingDevice}>{tr('Create order', 'إنشاء طلب')}</button>
             </form>
           )}
           {page === 'parts' && manager && (
