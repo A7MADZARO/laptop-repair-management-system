@@ -1708,7 +1708,7 @@
           "reports"
         ],
         "summary": "GET /reports/{type}",
-        "description": "Manager",
+        "description": "Manager only. Orders use creation date and average_repair_time in decimal hours from receipt to first Ready, excluding missing or invalid intervals. Revenue counts paid invoices by payment date. Date bounds are inclusive. Stock is current, with stock_value and out_of_stock per part. JSON includes data and summary. PDF includes the same totals.",
         "parameters": [
           {
             "name": "type",
@@ -1728,7 +1728,8 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -1736,7 +1737,20 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pdf",
+                "json"
+              ]
             }
           }
         ],
@@ -2468,7 +2482,7 @@
           "reports"
         ],
         "summary": "GET /reports/{type}/pdf",
-        "description": "Manager",
+        "description": "Manager only. Orders use creation date and average_repair_time in decimal hours from receipt to first Ready, excluding missing or invalid intervals. Revenue counts paid invoices by payment date. Date bounds are inclusive. Stock is current, with stock_value and out_of_stock per part. JSON includes data and summary. PDF includes the same totals.",
         "parameters": [
           {
             "name": "type",
@@ -2488,7 +2502,8 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -2496,7 +2511,8 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
             }
           }
         ],
