@@ -285,6 +285,7 @@ function App() {
       : data.filter((row) => {
           const active = row.is_active === true || Number(row.is_active) === 1;
           return (
+            typeof row.name === 'string' &&
             (manager || active) &&
             row.name.toLowerCase().includes(catalogSearch.trim().toLowerCase())
           );
