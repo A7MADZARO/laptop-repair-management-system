@@ -55,6 +55,7 @@ jobs:
           assert(password);
           const browser=await chromium.launch({channel:'chrome'});
           const errors=[];
+          const failures=[];
           const pass=(name)=>console.log('PASS: '+name);
           const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           const button=(p,name)=>p.getByRole('button',{name,exact:true});
@@ -62,7 +63,7 @@ jobs:
           async function page(viewport){
            const p=await browser.newPage({baseURL,acceptDownloads:true,viewport:viewport||{width:1280,height:900}});
            p.setDefaultTimeout(20000);
-           p.on('pageerror',err=>errors.push(String(err)));
+           p.on('pageerror',err=>{errors.push(String(err));console.log('BROWSER EXCEPTION: '+String(err));});
            await p.goto('/');
            return p;
           }
@@ -185,20 +186,32 @@ jobs:
            pass('manager inventory and catalog setup, employee invitation and single-use activation');
            const staff=await page();await login(staff,'staff@example.test');
            const technician=await page();const technicianUser=await login(technician,'technician@example.test');
+           try {
            await click(staff,'GET','customers',nav(staff,'customers'),200);
-           let customerForm=staff.locator('form').filter({has:button(staff,'Create customer')});
+           const customerForm=staff.locator('form').filter({has:button(staff,'Create customer')});
            for(const [k,v] of Object.entries({name:'Regression Customer',phone,email}))await customerForm.locator('input[name='+k+']').fill(v);
            let customerPosts=0;const onRequest=req=>{if(req.method()==='POST'&&new URL(req.url()).pathname==='/api/v1/customers')customerPosts++};
            staff.on('request',onRequest);await customerForm.getByRole('button',{name:'Create customer',exact:true}).click();
            const pick=staff.getByRole('button',{name:'Use customer #'+newUser.id,exact:true});await pick.waitFor();
            assert.equal(customerPosts,0);staff.off('request',onRequest);
-           await pick.click();await staff.locator('input[name=customer_id]').waitFor();
-           assert.equal(await staff.locator('input[name=customer_id]').inputValue(),String(newUser.id));
-           for(const [k,v] of Object.entries({...booking.device,fault_description:booking.fault_description}))await staff.locator('input[name='+k+']').fill(v);
-           await button(staff,'Create order').click();
+           await click(staff,'GET','orders',pick,200);
+           const intakeForm=staff.locator('form').filter({has:button(staff,'Create order')});
+           assert.equal(await intakeForm.locator('input[name=customer_id]').inputValue(),String(newUser.id));
+           for(const [k,v] of Object.entries({...booking.device,fault_description:booking.fault_description}))await intakeForm.locator('input[name='+k+']').fill(v);
+           const fields=await intakeForm.evaluate(form=>({valid:form.checkValidity(),values:Object.fromEntries(new FormData(form)),invalid:[...form.querySelectorAll(':invalid')].map(el=>el.name)}));
+           console.log('Intake form:',JSON.stringify(fields));
+           assert(fields.valid,'invalid intake form '+JSON.stringify(fields.invalid));
+           await click(staff,'GET','devices',intakeForm.getByRole('button',{name:'Create order',exact:true}),200);
            await staff.getByText('This device already has an open order',{exact:false}).waitFor();
            assert((await staff.locator('[role=alert]').innerText()).includes(order.order_number));
            pass('walk-in duplicate phone/email lookup, customer selection and open serial detection');
+           }catch(error){
+           failures.push('Walk-in intake: '+String(error));
+           console.log('FAIL: walk-in intake: '+String(error));
+           console.log('Intake alerts: '+JSON.stringify(await staff.locator('[role=alert]').allTextContents()));
+           console.log('Intake invalid controls: '+JSON.stringify(await staff.locator('input:invalid').evaluateAll(els=>els.map(el=>({name:el.name,message:el.validationMessage})))));
+           await staff.reload();await staff.locator('nav').waitFor();
+           }
            const searchForm=staff.getByRole('search');
            for(const search of [phone,serial,order.order_number]){
             await searchForm.locator('input[name=search]').fill(search);
@@ -345,6 +358,7 @@ jobs:
            await click(customer,'POST','auth/logout',button(customer,'Logout'),204);
            await customer.getByRole('heading',{name:'Sign in'}).waitFor();
            assert.deepEqual(errors,[]);
+           assert.deepEqual(failures,[]);
            pass('logout and zero browser JavaScript exceptions');
            console.log('FULL REGRESSION PASSED; invoice=75.25; stock=3; main='+process.env.REVISION);
           }finally{await browser.close();}
