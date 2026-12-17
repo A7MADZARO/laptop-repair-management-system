@@ -32,6 +32,15 @@ class AuthController {
  abort_unless($u->is_active && $u->email_verified_at,403,'Account inactive or unverified');
  return response()->json(['token'=>$u->createToken('api')->plainTextToken,'user'=>$u]);
  }
+ public function language(Request $r)
+ {
+    $user = $r->user();
+    abort_unless($user->role === 'customer', 403);
+    $input = $r->validate(['preferred_language' => 'required|string|in:ar,en']);
+    $user->preferred_language = $input['preferred_language'];
+    $user->save();
+    return response()->json(['data' => $user]);
+ }
  public function me(Request $r){return response()->json(['data'=>$r->user()]);}
  public function logout(Request $r){$r->user()->currentAccessToken()->delete();return response()->noContent();}
 }
