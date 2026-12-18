@@ -424,15 +424,11 @@ function App() {
           sessionStorage.removeItem('token');
         });
   }, [token]);
-  const [appliedReport, setAppliedReport] = useState('');
-  const reportVersion = React.useRef(0);
-  useEffect(() => {
-    setAppliedReport('');
-    return () => {
-      reportVersion.current++;
-    };
-  }, [page, user?.id]);
-  async function applyDates(form) {
+  const datedReport = page === 'reports/orders' || page === 'reports/revenue';
+  const [report, setReport] = useState(null);
+  const appliedReport = report?.query ?? '';
+  const summary = report?.summary;
+  function applyDates(form) {
     const values = form ? new FormData(form) : null;
     const params = new URLSearchParams();
     for (const key of ['from', 'to']) {
@@ -447,16 +443,7 @@ function App() {
       );
       return;
     }
-    const version = ++reportVersion.current;
-    try {
-      const path = page + (params.size ? '?' + params.toString() : '');
-      const response = await api(path);
-      if (version !== reportVersion.current) return;
-      D(response.data);
-      setAppliedReport(params.toString());
-    } catch {
-      /* Keep the last successful range and its matching export. */
-    }
+    load(params.toString());
   }
   async function download(path, name) {
     try {
@@ -476,19 +463,24 @@ function App() {
   }
   const [queueQuery, setQueueQuery] = useState('');
   const listRequest = React.useRef(0);
-  async function load(query = queueQuery) {
+  async function load(query = page === 'orders' ? queueQuery : '') {
     if (typeof query !== 'string') query = queueQuery;
     const request = ++listRequest.current;
     try {
-      const path = page === 'orders' && query && (staff || tech) ? 'orders?' + query : page;
+      const canFilter = datedReport || (page === 'orders' && (staff || tech));
+      const path = canFilter && query ? page + '?' + query : page;
       const j = await api(path);
       if (request !== listRequest.current) return;
       D(Array.isArray(j.data) ? j.data : j.data?.data || []);
+      if (datedReport) setReport({ query, summary: j.summary });
     } catch {
-      if (request === listRequest.current) D([]);
+      // Keep the last successful report, its rows and its PDF range together.
+      if (request === listRequest.current && !datedReport) D([]);
     }
   }
   useEffect(() => {
+    setReport(null);
+    if (datedReport) D([]);
     if (user) {
       S(null);
       if (page !== 'orders') setQueueQuery('');
@@ -861,7 +853,7 @@ function App() {
           </h2>
           {manager && page.startsWith('reports/') && (
             <div key={page}>
-              {page !== 'reports/stock' ? (
+              {datedReport ? (
                 <>
                   <form
                     onSubmit={(e) => {
@@ -894,6 +886,33 @@ function App() {
                       tr('All dates', 'كل التواريخ')
                     )}
                   </p>
+                  {summary && (
+                    <dl className="report-summary" aria-label={tr('Report summary', 'ملخص التقرير')}>
+                      {page === 'reports/orders' ? (
+                        <>
+                          <div>
+                            <dt>{tr('Total orders', 'إجمالي الطلبات')}</dt>
+                            <dd>{summary.total}</dd>
+                          </div>
+                          <div>
+                            <dt>{tr('Average repair time (hours)', 'متوسط زمن الإصلاح بالساعات')}</dt>
+                            <dd>{summary.average_repair_time?.toFixed(2) ?? '—'}</dd>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div>
+                            <dt>{tr('Paid invoices', 'الفواتير المدفوعة')}</dt>
+                            <dd>{summary.paid_invoices}</dd>
+                          </div>
+                          <div>
+                            <dt>{tr('Total revenue', 'إجمالي الإيرادات')}</dt>
+                            <dd>{summary.revenue}</dd>
+                          </div>
+                        </>
+                      )}
+                    </dl>
+                  )}
                 </>
               ) : (
                 <p>{tr('Stock is a current snapshot.', 'المخزون يعرض الكميات الحالية.')}</p>
