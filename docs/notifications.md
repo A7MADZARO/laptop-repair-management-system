@@ -1,5 +1,12 @@
 # Notification operations
-Run php artisan schedule:work alongside the API. Configure MAIL_MAILER=smtp, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD and MAIL_FROM_ADDRESS in the deployment environment. Never commit credentials.
-The status notification command processes queued status-change messages, records attempts and stops after three failures. Delivery is at-least-once; a process crash after SMTP acceptance may cause duplicates. Messages direct customers to current order history.
-The daily booking expiry command uses booking_expiry_days and locks each order before cancellation.
-Pending: verify listener discovery, SMTP delivery, expiry boundary, and scheduler behavior against MySQL. Employee invitations and PDF export are separate outstanding features.
+
+The Compose scheduler runs `php artisan schedule:work` alongside the API. [Mailpit](http://localhost:8025) captures local mail. Configure production SMTP using the [deployment guide](phase4.md).
+
+| Scheduled command | Frequency | Behavior |
+| --- | --- | --- |
+| `notifications:send` | Every minute | Sends queued status updates in the customer's preferred language and records each attempt. After three failures the message is marked failed. |
+| `bookings:auto-cancel` | Daily | Locks each expired booking and checks its status again before cancellation. The default expiry is three days, configured by `booking_expiry_days`. |
+
+A crash after SMTP acceptance can cause duplicate delivery. Customers can check the latest state in their order history.
+
+See the [scheduled commands](../backend/routes/console.php) and [Docker diagnostics](docker.md).
