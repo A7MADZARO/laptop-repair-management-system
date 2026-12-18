@@ -9,9 +9,48 @@ class UserController {
  private function staff(Request $r){abort_unless(in_array($r->user()->role,['staff','manager']),403);}
  public function technicians(Request $r){
    $this->staff($r);
-   return ['data'=>User::where('role','technician')->where('is_active',true)->orderBy('name')->orderBy('id')->get(['id','name'])];
+   $openOrders = DB::table('repair_orders')->selectRaw('count(*)')
+     ->whereColumn('technician_id', 'users.id')->whereNotIn('status', ['Delivered','Cancelled']);
+   return ['data'=>User::where('role','technician')->where('is_active',true)
+     ->select(['id','name'])->selectSub($openOrders,'open_orders_count')
+     ->orderBy('name')->orderBy('id')->get()];
  }
- public function employees(Request $r){$this->manager($r);return ['data'=>User::whereIn('role',['staff','technician','manager'])->paginate(20)];}
+ public function employees(Request $r)
+ {
+   $this->manager($r);
+   $filters = $r->validate([
+     'role'=>'sometimes|in:technician,staff',
+     'is_active'=>'sometimes|in:0,1,true,false',
+     'per_page'=>'sometimes|integer|min:1|max:100',
+   ]);
+   $query = User::whereIn('role', ['staff','technician']);
+   if (isset($filters['role'])) {
+     $query->where('role', $filters['role']);
+   }
+   if (isset($filters['is_active'])) {
+     $query->where('is_active', $r->boolean('is_active'));
+   }
+   $page = $query->orderBy('id')->paginate($filters['per_page'] ?? 20);
+
+   // Include a warning before the manager deactivates a technician. Limit
+   // the lookup to this page and keep the existing paginator fields.
+   $techs = $page->getCollection()->where('role','technician')->where('is_active',true);
+   $orders = DB::table('repair_orders')->whereIn('technician_id', $techs->pluck('id'))
+     ->whereNotIn('status', ['Cancelled','Delivered'])->orderBy('id')
+     ->get(['technician_id','order_number'])->groupBy('technician_id');
+   foreach ($techs as $tech) {
+     $numbers = $orders->get($tech->id, collect())->pluck('order_number');
+     if ($numbers->isNotEmpty()) {
+       $label = $r->getPreferredLanguage(['en','ar']) === 'ar'
+         ? 'تحقّق من إعادة تعيين هذه الطلبات قبل التعطيل' : 'Review open assignments before deactivation';
+       $tech->deactivation_warning = $label.' — '.$numbers->implode(', ');
+       $tech->open_order_numbers = $numbers->all();
+     }
+   }
+   $data = $page->toArray();
+   $data['meta'] = array_intersect_key($data, array_flip(['current_page','per_page','last_page','total']));
+   return $data;
+ }
  public function createEmployee(Request $r){$this->manager($r);$v=$r->validate(['name'=>'required|string|max:255','email'=>'required|email|unique:users,email','phone'=>'required|string|max:30','role'=>'required|in:staff,technician']);
    return DB::transaction(function () use ($r, $v) {
      $employee = User::create($v + ['is_active' => true]);

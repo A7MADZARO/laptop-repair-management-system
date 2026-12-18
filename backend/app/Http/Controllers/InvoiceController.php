@@ -43,7 +43,8 @@ class InvoiceController {
         'to' => 'nullable|date_format:Y-m-d'.($r->filled('from') ? '|after_or_equal:from' : ''),
     ]);
     if ($type === 'stock') {
-        $parts = DB::table('spare_parts')->orderBy('id')->select('spare_parts.*')
+        $parts = DB::table('spare_parts')->where('is_active', true)
+            ->orderBy('id')->select('spare_parts.*')
             ->selectRaw('quantity * unit_price AS stock_value, quantity = 0 AS out_of_stock')->get();
         foreach ($parts as $part) {
             $part->out_of_stock = (bool)$part->out_of_stock;
