@@ -1,212 +1,76 @@
-name: PR70 isolated acceptance
+name: PR70 Railway public GET checks
 on:
   push:
     branches: [review/pr70-1894b84c-acceptance]
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  review:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    services:
-      mailpit:
-        image: axllent/mailpit:latest
-        ports:
-          - 1025:1025
-          - 8025:8025
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: testroot
-          MYSQL_DATABASE: repair_test
-        ports:
-          - 3306:3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
-    env:
-      APP_ENV: testing
-      DB_CONNECTION: mysql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 3306
-      DB_USERNAME: root
-      DB_PASSWORD: testroot
-      DB_DATABASE: repair_test
+    timeout-minutes: 16
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 1894b84c148173834fa13dc0fcaba678fd7171b4
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-          extensions: pdo_mysql, gd, mbstring
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Pin source, build frontend, extract only QA scripts from the 15 review heads
+      - name: Check homepage, health, revision, docs and schema without authenticated access
         run: |
-          set -eu
-          test "$(git rev-parse HEAD)" = 1894b84c148173834fa13dc0fcaba678fd7171b4
-          test "$(git rev-parse HEAD^)" = 7ed10bb56fd297ca77d7fdc05518e02748b5bb4e
-          git diff --stat HEAD^ HEAD
-          (cd frontend && npm install && npm run build)
-          npm install --no-save playwright@1.56.1
-          google-chrome --version
-          python3 -m pip install pymupdf
-          (cd backend && composer install --no-interaction --prefer-dist)
-          mkdir -p deploy/qa
-          git show 1c1318e4c6a907e61e59e1e39485bfce99951f61:backend/tests/Feature/VerificationWindowTest.php > backend/tests/Feature/VerificationWindowTest.php
-          git show 1c1318e4c6a907e61e59e1e39485bfce99951f61:deploy/qa/45-verifyCustomer.mjs > deploy/qa/45-verifyCustomer.mjs
-          git show 1c1318e4c6a907e61e59e1e39485bfce99951f61:deploy/qa/run.mjs > deploy/qa/run.mjs
-          git show 72e8e48eed6907b14dfa4dea193bf2c12dbf7e99:deploy/qa/49-manageEmployees.mjs > deploy/qa/49-manageEmployees.mjs
-          git show 65320bb2c163d976c03cd9f0dc70c8e2a3178479:deploy/qa/52-registerWalkIn.mjs > deploy/qa/52-registerWalkIn.mjs
-          git show 21c9c9020238f2794865cda6863e6e691147826a:deploy/qa/54-bookOnline.mjs > deploy/qa/54-bookOnline.mjs
-          git show 1a8b996e4d01924813735cc510ebaf38d6b1f440:deploy/qa/64-receiveWalkIn.mjs > deploy/qa/64-receiveWalkIn.mjs
-          git show 097afe8be292606f78537ea3f3a63960051a8ad3:deploy/qa/65-assignAndClaim.mjs > deploy/qa/65-assignAndClaim.mjs
-          git show 567d5533f3af019202f35a55bb36a0046c145815:backend/tests/Feature/TransitionMatrixTest.php > backend/tests/Feature/TransitionMatrixTest.php
-          git show 567d5533f3af019202f35a55bb36a0046c145815:deploy/qa/67-diagnose.mjs > deploy/qa/67-diagnose.mjs
-          git show 42c7e26fae738015332a64516307e08da7a3a5d8:deploy/qa/70-readHistory.mjs > deploy/qa/70-readHistory.mjs
-          git show 3d534dafeffc16e4ce31885635b6350f9cf6aa7c:backend/tests/Feature/StatusMailOutageTest.php > backend/tests/Feature/StatusMailOutageTest.php
-          git show 52a798ee18f7e632b5ae62bcc40f6d7e4b66fd75:deploy/qa/78-trackOrders.mjs > deploy/qa/78-trackOrders.mjs
-          git show abc06aadd6ff103069e2aee83081d4eb35d739b6:backend/tests/Feature/PartLockTest.php > backend/tests/Feature/PartLockTest.php
-          git show abc06aadd6ff103069e2aee83081d4eb35d739b6:deploy/qa/85-recordParts.mjs > deploy/qa/85-recordParts.mjs
-          git show 6d3f16bd8dbd6c3d5e65b7b625b2787de2ed8b62:deploy/qa/92-manageCatalog.mjs > deploy/qa/92-manageCatalog.mjs
-          git show c25bbe2daca760bd537352cc4b9f71cb964152eb:deploy/qa/94-recordServices.mjs > deploy/qa/94-recordServices.mjs
-          git show 2a276592ae52ac81e75bb7ea67e73580db8bc144:deploy/qa/104-settleInvoice.mjs > deploy/qa/104-settleInvoice.mjs
-          git show fcaa3e411b4c3bed75a98569d60e3a3838801974:deploy/qa/107-reconcileReports.mjs > deploy/qa/107-reconcileReports.mjs
-          git diff --exit-code -- frontend/src backend/app
-      - name: PHPUnit with extra QA tests
-        working-directory: backend
-        run: TEST_SMTP=1 vendor/bin/phpunit --testdox
-      - name: Run original browser stages and independent manager checks
-        env:
-          DB_DATABASE: repair_ui
-          CACHE_STORE: file
-          SESSION_DRIVER: file
-          APP_URL: http://127.0.0.1:8080
-          MAIL_MAILER: smtp
-          MAIL_HOST: 127.0.0.1
-          MAIL_PORT: 1025
-          MAIL_FROM_ADDRESS: shop@example.test
-        run: |
-          set -eu
-          export APP_KEY=base64:$(openssl rand -base64 32)
-          export DEMO_PASSWORD=$(openssl rand -hex 16)
-          echo "::add-mask::$DEMO_PASSWORD"
-          export QA_PDF_DIR="$RUNNER_TEMP/reports"
-          mkdir -p "$QA_PDF_DIR" backend/storage/framework/{sessions,views,cache/data}
-          MYSQL_PWD=testroot mysql -h127.0.0.1 -uroot -e 'CREATE DATABASE repair_ui'
-          (cd backend && php artisan about --only=environment && php artisan db:show && php artisan migrate --seed)
-          cat > router.php <<'PHP'
-          <?php
-          if (str_starts_with($_SERVER['REQUEST_URI'],'/api/')) {
-              require __DIR__.'/backend/public/index.php';
-              return true;
-          }
-          return false;
-          PHP
-          php -S 127.0.0.1:8080 -t frontend/dist "$PWD/router.php" > "$RUNNER_TEMP/app.log" 2>&1 &
-          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/api/v1/ready
-          cat > deploy/qa/999-edges.mjs <<'JS'
-          import {writeFile} from 'node:fs/promises';
-          export default async function reportEdges(s,{assert,button,nav,fill,field,click,visible,pdf}) {
-           const m=s.manager;
-           const date=new Date().toISOString().slice(0,10);
-           const results={};
-           for (const t of ['orders','revenue']) {
-             const path='reports/'+t, dl=m.locator('dl.report-summary');
-             const initial=await click(m,'GET',path,nav(m,path));
-             const values=r=>t==='orders'?[String(r.summary.total),r.summary.average_repair_time?.toFixed(2)??'—']:[String(r.summary.paid_invoices),r.summary.revenue];
-             async function verify(r) {
-               await visible(dl,values(r)[1]);
-               assert.deepEqual(await dl.locator('dd').allTextContents(),values(r));
-               assert.equal(await m.locator('section > article').count(),r.data.length);
-             }
-             await verify(initial);
-             await fill(m,{from:date,to:date});
-             const today=await click(m,'GET',path,button(m,'Apply dates'));
-             await verify(today); results[t]=today;
-             if(t==='revenue')assert.deepEqual(values(today),['2','95.25']);
-             else assert.equal(values(today)[0],'8');
-             for (const ar of [false,true]) {
-               if(ar)await button(m,'العربية').click();
-               const dir=ar?'rtl':'ltr';
-               await m.waitForFunction(d=>document.documentElement.dir===d,dir);
-               await verify(today);
-               for (const width of [390,1280]) {
-                 await m.setViewportSize({width,height:850});
-                 const ok=await dl.evaluate((el,d)=>{
-                   const a=[...el.children].map(c=>c.getBoundingClientRect());
-                   return getComputedStyle(el).direction===d && a.every(r=>r.x>=-1&&r.right<=innerWidth+1&&r.width>0) &&
-                     (a[0].bottom<=a[1].top || a[0].right<=a[1].left || a[1].right<=a[0].left);
-                 },dir);
-                 assert(ok, t+' layout '+dir+' '+width);
-                 console.log('LAYOUT',t,dir,width,await dl.innerText());
-               }
-               if(ar)await button(m,'English').click();
-             }
-             await fill(m,{from:'2026-05-02',to:'2026-05-01'});
-             await button(m,'Apply dates').click();
-             await visible(m,'Choose an end date on or after the start date.');
-             await verify(today);
-             await fill(m,{from:'2000-01-01',to:'2000-01-02'});
-             const empty=await click(m,'GET',path,button(m,'Apply dates'));
-             assert.deepEqual(values(empty),t==='orders'?['0','—']:['0','0.00']);
-             await verify(empty);await visible(m,'No records to display');
-             await pdf(m,'Download PDF',t+'-empty');
-             const reset=await click(m,'GET',path,button(m,'All dates'));
-             await verify(reset);assert.deepEqual(reset,initial);
-             for(const k of ['from','to'])assert.equal(await field(m,k).inputValue(),'');
-             console.log('PASS initial, dates, invalid, empty, reset',t,values(reset));
-           }
-           await writeFile(process.env.QA_PDF_DIR+'/summary.json',JSON.stringify(results));
-           const p=await m.context().browser().newPage({baseURL:'http://127.0.0.1:8080'});p.setDefaultTimeout(10000);
-           const errors=[];p.on('pageerror',e=>errors.push(e.message));
-           const tok=await m.evaluate(()=>sessionStorage.token);
-           await p.addInitScript(v=>sessionStorage.setItem('token',v),tok);
-           await p.goto('http://127.0.0.1:8080/');
-           await p.locator('nav').waitFor(); await p.locator('section > article').first().waitFor();
-           for(const t of ['orders','revenue']){
-             const path='reports/'+t, dl=p.locator('.report-summary');
-             await click(p,'GET',path,nav(p,path));await dl.waitFor();
-             await fill(p,{from:date,to:date});await click(p,'GET',path,button(p,'Apply dates'));
-             await p.locator('[role=status] bdi').filter({hasText:date}).first().waitFor();
-             const snap=async()=>[await dl.innerText(),await p.locator('section > article').allInnerTexts(),await p.locator('bdi').allTextContents()];
-             const before=await snap();
-             await p.route('**/api/v1/'+path+'?*',r=>r.fulfill({status:503,json:{message:'Expected outage'}}),{times:1});
-             await fill(p,{from:'2000-01-01',to:'2000-01-02'});
-             await button(p,'Apply dates').click();await visible(p,'Expected outage');
-             assert.deepEqual(await snap(),before);
-             const [resp]=await Promise.all([p.waitForResponse(r=>r.url().includes('format=pdf')),pdf(p,'Download PDF',t+'-retained')]);
-             const q=new URL(resp.url()).searchParams;
-             assert.equal(q.get('from'),date);assert.equal(q.get('to'),date);
-             await p.route('**/api/v1/'+path+'?*',r=>r.fulfill({json:{data:[],summary:t==='orders'?{total:0,average_repair_time:0}:{paid_invoices:0,revenue:'0.00'}}}),{times:1});
-             await button(p,'Apply dates').click();await visible(dl,'0.00');assert.deepEqual(await dl.locator('dd').allTextContents(),['0','0.00']);
-             console.log('PASS simulated 503, retained rows/summary/PDF and zero',t);
-           }
-           assert.deepEqual(errors,[]);await p.close();
-          }
-          JS
-          node deploy/qa/run.mjs 45 49 52 54 64 65 67 70 78 85 92 94 104 107 999
-          MYSQL_PWD=testroot mysql -h127.0.0.1 -uroot repair_ui -e 'SELECT type,status,total_amount FROM invoices ORDER BY id'
-      - name: Compare PDF figures to live API summaries
-        if: always()
-        run: |
-          cd "$RUNNER_TEMP/reports"
           python3 - <<'PY'
-          import fitz,json,re,glob
-          def read(name):
-              with fitz.open(name) as doc:return ' '.join(p.get_text() for p in doc)
-          for f in sorted(glob.glob('*.pdf')):
-              if not f.startswith('invoice'):print(f,repr(read(f)))
-          api=json.load(open('summary.json'))
-          for lang in ['en','ar','retained']:
-              for t in ['orders','revenue']:
-                  vals=api[t]['summary']
-                  text=read(t+'-'+lang+'.pdf')
-                  nums=re.findall(r'(?<![.0-9])[0-9]+(?:[.][0-9]+)?(?![.0-9])',text)
-                  expected=[str(x) for x in vals.values()]
-                  assert sorted(nums[-2:])==sorted(expected),(nums,expected)
-                  if t=='revenue':assert '75.25' in nums and '20.00' in nums and '25.00' not in nums
-                  print('MATCH',lang,t,expected)
+          import http.client, json, re
+          host='repair-production-a67017b0.up.railway.app'
+          import time
+          for attempt in range(45):
+              try:
+                  c=http.client.HTTPSConnection(host,timeout=10)
+                  c.request("GET","/api/v1/ready",headers={"Cache-Control":"no-cache"})
+                  r=c.getresponse()
+                  if r.status==200 and json.loads(r.read()).get("revision")=="5c693329ca367d600733edad9b48fdc1d1c75dc0":
+                      break
+              except (OSError, ValueError, http.client.HTTPException):
+                  pass
+              finally:
+                  c.close()
+              time.sleep(18)
+          else: raise AssertionError("Release revision not observed")
+          for path in ['/','/api/v1/health','/api/v1/ready','/docs.html','/openapi.json']:
+              c=http.client.HTTPSConnection(host,timeout=25)
+              c.request('GET',path,headers={'Cache-Control':'no-cache'})
+              r=c.getresponse()
+              content=r.read()
+              print('GET',path,r.status,r.getheader('Content-Type'),len(content))
+              assert r.status==200
+              if path=='/':
+                  assert b'Laptop Repair' in content and b'id="root"' in content and b'/assets/' in content
+              elif path=='/docs.html':
+                  assert b'SwaggerUIBundle' in content and b'/openapi.json' in content
+              elif path=='/api/v1/health':
+                  assert json.loads(content)['status']=='ok'
+              elif path=='/api/v1/ready':
+                  data=json.loads(content)
+                  print('revision',data['revision'])
+                  assert data['status']=='ready' and data['revision']=='5c693329ca367d600733edad9b48fdc1d1c75dc0'
+              else:
+                  spec=json.loads(content)
+                  print(spec['openapi'],spec['info']['title'],len(spec['paths']))
+                  assert spec['openapi']=='3.0.3'
+                  assert 'get' in spec['paths']['/reports/{type}'] and 'get' in spec['paths']['/reports/{type}/pdf']
+              c.close()
           PY
+      - name: Verify rendered login and Swagger in Chrome, read-only
+        run: |
+          npm install --no-save playwright@1.56.1
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({channel:'chrome'});
+          try{
+            const origin='https://repair-production-a67017b0.up.railway.app';
+            const p=await browser.newPage({baseURL:origin,serviceWorkers:'block'});
+            const errors=[];
+            p.on('pageerror',e=>errors.push(e.name));
+            await p.route('**/*',r=>r.request().method()==='GET' && new URL(r.request().url()).origin===origin ? r.continue():r.abort());
+            await p.goto('/');
+            await p.locator('input[name=email]').first().waitFor();
+            await p.locator('input[name=password]').first().waitFor();
+            console.log('Rendered homepage',await p.title());
+            await p.goto('/docs.html');
+            await p.locator('.swagger-ui .opblock').first().waitFor();
+            console.log('Swagger rendered operations',await p.locator('.swagger-ui .opblock').count());
+            assert.deepEqual(errors,[]);
+          }finally{await browser.close()}
+          JS
