@@ -1,6 +1,23 @@
-# Local Docker setup (SCRUM-39)
-Development only. Default credentials and APP_KEY are insecure for production. Set unique secrets before non-local use.
+# Local Docker diagnostics
 
-Run docker compose up --build from the repository root. Migrations and seed run at startup. Set DEMO_PASSWORD for demo accounts. Frontend: http://localhost:5173. Backend: http://localhost:8000. Mailpit: http://localhost:8025.
+Start with the [local setup guide](setup.md). The Compose defaults for `APP_KEY` and database passwords are for local development only.
 
-Check docker compose ps and docker compose logs backend. Run docker compose exec backend php artisan migrate:status. Never run destructive tests against the development database. Stop with docker compose down. Runtime and cross-machine verification remain pending.
+| Service | How to check it |
+| --- | --- |
+| Frontend | Open [Vite](http://localhost:5173) and its [proxied health check](http://localhost:5173/api/v1/health). |
+| Backend | Open [readiness](http://localhost:8000/api/v1/ready) to check the API and its database connection. |
+| MySQL | Run `docker compose exec backend php artisan migrate:status` to check migrations. |
+| Scheduler | Run `docker compose exec scheduler php artisan schedule:list` to inspect scheduled work. |
+| Mailpit | Look for verification and order emails in the [local inbox](http://localhost:8025). |
+
+If startup stalls, run these commands from the repository root.
+
+```sh
+docker compose config --quiet
+docker compose ps -a
+docker compose logs --tail=80 db backend frontend scheduler mailpit
+```
+
+Review logs locally and remove sensitive values before sharing. Stop with `docker compose down` to keep the database volume. Run destructive tests only against a separate, disposable database.
+
+The [Docker smoke test](../.github/workflows/docker.yml) checks the stack in an isolated GitHub Actions runner.

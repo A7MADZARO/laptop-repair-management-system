@@ -16,6 +16,11 @@ Open [OrderStatusChanged](../backend/app/Events/OrderStatusChanged.php), [Record
 
 ## Evidence to show together
 
+Use the latest [main checks](https://github.com/A7MADZARO/laptop-repair-management-system/actions?query=branch%3Amain), [merged pull requests](https://github.com/A7MADZARO/laptop-repair-management-system/pulls?q=is%3Apr+is%3Amerged) and [contributors](https://github.com/A7MADZARO/laptop-repair-management-system/graphs/contributors) for the live presentation. The figures below describe an earlier milestone.
+
+<details>
+<summary>Historical Phase 4 test run, Jira breakdown and commit counts</summary>
+
 The [Phase 4 test run](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/49368253276) passed 14 PHP tests with 120 assertions. Open [Actions](https://github.com/A7MADZARO/laptop-repair-management-system/actions) and show the PHP test results, React lint/build, production browser check and the main release job. Open [the integration test](../backend/tests/Feature/OrderLifecycleTest.php) for invoice and authorization assertions.
 
 [Board](https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1) snapshot on 14 December 2026. Scope: SCRUM-1 through SCRUM-40, grouped by Sprint. All 40 tickets were Done.
@@ -28,7 +33,7 @@ The [Phase 4 test run](https://github.com/A7MADZARO/laptop-repair-management-sys
 | 4 | 10 | 62 |
 | Total | 40 | 251 |
 
-Mean assigned Done points per group: 62.75. Jira returned future for all four sprints. Historical velocity requires completed sprints and a commitment snapshot. Present these figures as a current breakdown and open Jira Reports → Velocity for any subsequently closed sprints.
+Mean assigned Done points per group: 62.75. Jira returned future for all four sprints. Historical velocity requires completed sprints and a commitment snapshot. Open Jira Reports → Velocity for any subsequently closed sprints.
 
 ### GitHub authors on main through 916ed80
 
@@ -41,3 +46,5 @@ Mean assigned Done points per group: 62.75. Jira returned future for all four sp
 ![Commit counts](contributions.svg)
 
 Counts come from author-filtered commit searches. [Contributors](https://github.com/A7MADZARO/laptop-repair-management-system/graphs/contributors) may exclude merges. [Peer approvals](https://github.com/A7MADZARO/laptop-repair-management-system/pull/21) are separate evidence. Refresh the graph before presenting. The speaking order above is a proposed rehearsal plan.
+
+</details>
