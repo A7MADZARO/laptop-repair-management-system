@@ -1,5 +1,6 @@
 <?php
 namespace App\Http\Controllers;
+use App\Http\AccountPage;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -31,7 +32,7 @@ class AuthController {
     } catch (UniqueConstraintViolationException $error) {
         return $this->validationError(['email'=>[self::DUPLICATE]]);
     }
-    $sent = $this->sendVerification($user);
+    $sent = $this->sendVerification($user, AccountPage::language($r));
     return response()->json([
         'data' => $user->toArray() + ['email_verified'=>false],
         'message' => $sent ? 'Check your email to activate your account' : 'Account created. Please request a new verification link.',
@@ -44,17 +45,17 @@ class AuthController {
     return response()->json(['message'=>'Validation failed','code'=>'VALIDATION_ERROR','errors'=>$errors], 422);
  }
 
- private function sendVerification(User $user): bool
+ private function sendVerification(User $user, string $lang): bool
  {
     $link = URL::temporarySignedRoute('verify-email', now()->addDay(), [
-        'id' => $user->id, 'nonce' => bin2hex(random_bytes(12)),
+        'id' => $user->id, 'lang' => $lang, 'nonce' => bin2hex(random_bytes(12)),
     ]);
     // Retry transport failures only. Do not persist the signed URL.
     $sent = false;
     for ($attempt = 1; $attempt <= 3; $attempt++) {
         try {
-            Mail::raw('Verify your account: '.$link, fn ($message) =>
-                $message->to($user->email)->subject('Verify your account'));
+            $subject = trans('account.email.verify', [], $lang);
+            Mail::raw($subject.': '.$link, fn ($message) => $message->to($user->email)->subject($subject));
             $sent = true;
             break;
         } catch (TransportExceptionInterface $error) {
@@ -72,11 +73,22 @@ class AuthController {
 
  public function resend(Request $request)
  {
-    $email = $request->validate(['email' => 'required|email|max:255'])['email'];
+    $html = AccountPage::wantsHtml($request);
+    try {
+        $email = $request->validate(['email' => 'required|email|max:255'])['email'];
+    } catch (\Illuminate\Validation\ValidationException $error) {
+        if (!$html) {
+            throw $error;
+        }
+        return AccountPage::render($request, 'expired', 422, true);
+    }
     $user = User::where('email', $email)->where('role', 'customer')
         ->whereNotNull('password_hash')->whereNull('email_verified_at')->where('is_active', true)->first();
     if ($user) {
-        $this->sendVerification($user);
+        $this->sendVerification($user, AccountPage::language($request));
+    }
+    if ($html) {
+        return AccountPage::render($request, 'requested', 202);
     }
     return response()->json(['message' => 'If eligible, a verification link will be sent.'], 202);
  }
@@ -85,18 +97,11 @@ class AuthController {
  {
     if (!$request->hasValidSignature()) {
         // Only a correctly signed, expired URL gets the recovery message.
-        abort_unless(URL::hasCorrectSignature($request), 403);
-        if (in_array('text/html', $request->getAcceptableContentTypes(), true) && !$request->expectsJson()) {
-            $ar = $request->getPreferredLanguage(['en','ar']) === 'ar';
-            $title = $ar ? 'انتهت صلاحية الرابط' : 'Link expired';
-            $email = $ar ? 'البريد الإلكتروني' : 'Email';
-            $button = $ar ? 'إعادة إرسال رابط التحقق' : 'Resend verification link';
-            return response('<!doctype html><html lang="'.($ar?'ar':'en').'" dir="'.($ar?'rtl':'ltr').'">'.
-                '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'.
-                '<title>'.$title.'</title><h1>'.$title.'</h1><form action="'.self::RESEND.'" method="post">'.
-                '<label>'.$email.' <input type="email" name="email" autocomplete="email" required></label> '.
-                '<button>'.$button.'</button></form></html>', 403, ['Referrer-Policy'=>'no-referrer']);
+        $expired = URL::hasCorrectSignature($request);
+        if (AccountPage::wantsHtml($request)) {
+            return AccountPage::render($request, $expired ? 'expired' : 'invalid', 403);
         }
+        abort_unless($expired, 403);
         return response()->json([
             'message'=>'Link expired', 'code'=>'VERIFICATION_EXPIRED', 'resend_url'=>self::RESEND,
         ], 403);
@@ -104,6 +109,9 @@ class AuthController {
     $count = User::whereKey($request->query('id'))->where('role', 'customer')
         ->whereNotNull('password_hash')->where('is_active', true)
         ->whereNull('email_verified_at')->update(['email_verified_at' => now()]);
+    if (AccountPage::wantsHtml($request)) {
+        return $count === 1 ? AccountPage::render($request, 'verified') : AccountPage::render($request, 'unavailable', 409);
+    }
     abort_unless($count === 1, 409, 'Verification link already used or unavailable');
     return response()->json(['message' => 'Email verified']);
  }
@@ -113,6 +121,7 @@ class AuthController {
     $token = $request->validate(['token' => 'required|string|max:2048'])['token'];
     $signed = Request::create($token, 'GET');
     abort_unless($signed->path() === 'api/v1/auth/verify-email', 403);
+    $signed->headers->set('Accept', 'application/json');
     return $this->verify($signed);
  }
  public function login(Request $r) {
