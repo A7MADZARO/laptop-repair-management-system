@@ -1,5 +1,6 @@
 <?php
 namespace App\Http\Controllers;
+use App\Http\AccountPage;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +65,8 @@ class UserController {
  public function createCustomer(Request $r){
    $this->staff($r);
    $v = $r->validate(['name'=>'required|string|max:255','phone'=>'required|string|max:30','email'=>'nullable|email|max:255']);
-   return DB::transaction(function () use ($v) {
+   $lang = AccountPage::language($r);
+   return DB::transaction(function () use ($v, $lang) {
      $matches = User::where(function ($query) use ($v) {
        $query->where('role', 'customer')->where('phone', $v['phone']);
      });
@@ -80,9 +82,9 @@ class UserController {
 
      $customer = User::create($v + ['role'=>'customer','is_active'=>true]);
      if ($customer->email) {
-       $url = \Illuminate\Support\Facades\URL::temporarySignedRoute('customer.activate', now()->addDay(), ['id'=>$customer->id]);
-       \Illuminate\Support\Facades\Mail::raw('Set your password: '.$url,
-         fn($message) => $message->to($customer->email)->subject('Activate your customer account'));
+       $url = \Illuminate\Support\Facades\URL::temporarySignedRoute('customer.activate', now()->addDay(), ['id'=>$customer->id, 'lang'=>$lang]);
+       \Illuminate\Support\Facades\Mail::raw(trans('account.email.password', [], $lang).$url,
+         fn($message) => $message->to($customer->email)->subject(trans('account.email.customer', [], $lang)));
      }
      return response()->json(['data'=>$customer], 201);
    }, 3);
