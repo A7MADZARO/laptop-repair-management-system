@@ -1,50 +1,58 @@
-# Final demonstration | Laptop Repair Management System
+# Final demonstration | Laptop Repair Shop Management System
 
-## Ahmad Al-Zaro · customer and architecture
+Use the [live app](https://repair-production-a67017b0.up.railway.app/) in separate customer, staff and technician sessions. Sign in before the demo. Ask the manager to prepare a service and a part priced at 12.25 with at least two in stock. Keep a separate part with just one unit for the stock check. Use authorized demo accounts, a unique serial number and fictional customer details. Keep passwords, request headers and signed links off screen.
 
-Open the live domain in the customer session. Sign in and book a Dell Latitude using a unique serial number. Read the order number aloud and refresh. Trace the POST from React to OrderController::store, then show the same persisted order in the staff session. The browser test in [deploy/browser.mjs](../deploy/browser.mjs) also checks that a customer attempting staff confirmation receives 403.
+## Ahmad Al-Zaro · booking and deployment
 
-## Taqi Abu Sarhan · reception and State
+1. Book a Dell Latitude as the customer. Read the order number aloud, refresh and locate the same order in the staff session.
+2. Trace [the React request](../frontend/src/main.jsx) to [OrderController::store](../backend/app/Http/Controllers/OrderController.php). A customer booking starts at Booked. A staff walk-in starts at Received.
+3. Open [the workflow](../.github/workflows/ci.yml), show the latest successful main jobs and compare the deployed [readiness revision](https://repair-production-a67017b0.up.railway.app/api/v1/ready) with the commit. Use the public health operation in [Swagger UI](https://repair-production-a67017b0.up.railway.app/docs.html) without displaying credentials.
 
-Confirm the booking, assign the technician and show the customer the Received status. Open [OrderState.php](../backend/app/Domain/OrderState.php) and [OrderController.php](../backend/app/Http/Controllers/OrderController.php). State classes own next(), so Diagnosis can move to Waiting for Part while Repair can move to Ready. The API uses the same transition rules for the menu and write validation. A single long controller conditional would mix workflow with authorization. Show that an invalid jump is rejected.
+## Taqi Abu Sarhan · reception, access and State
 
-## Muthanna Al-Namoura · technician and Observer
+1. Confirm receipt as staff and assign a technician. Refresh the customer session. Show that the booking has changed to Received.
+2. Open [OrderState::for](../backend/app/Domain/OrderState.php) and [OrderController::change](../backend/app/Http/Controllers/OrderController.php). The state class defines the possible moves. The controller also checks the actor, assignment and payment. The UI offers the filtered actions. See the [implementation diagram](architecture.md).
+3. Trace the rejected jump from Received to Ready in the [transition test](../backend/tests/Feature/TransitionMatrixTest.php). For authorization, show the [browser smoke test](../deploy/browser.mjs) where a customer cannot confirm receipt.
 
-Accept the assigned device, select Under Diagnosis, then Under Repair. Record labor of 50.75 and two parts at 12.25 each, then mark Ready. Staff issue the 75.25 invoice, customer reloads and checks the PDF, staff record payment and deliver. Prepare a catalog part with stock before the demo.
+## Muthanna Al-Namoura · technician, Observer and QA
 
-Open [OrderStatusChanged](../backend/app/Events/OrderStatusChanged.php), [RecordOrderHistory](../backend/app/Listeners/RecordOrderHistory.php) and [QueueStatusEmail](../backend/app/Listeners/QueueStatusEmail.php). One event triggers two listeners. This keeps audit history and notification scheduling independent of the controller and automatically covers scheduled cancellation. Direct calls in each status-changing path would duplicate that coordination. The scheduler sends queued messages and limits retries.
+1. Open the assigned order. Move to Under Diagnosis, add the diagnosis, then move to Under Repair.
+2. While the order is editable, request two of the scarce part. Show the insufficient stock warning. Use the stocked part for two units at 12.25 and add a service for 50.75. Enter a price note if overriding the catalog price. Mark the order Ready.
+3. Staff issue the invoice. Verify **2 × 12.25 + 50.75 = 75.25** in the customer PDF. Delivery is unavailable before payment. The [lifecycle test](../backend/tests/Feature/OrderLifecycleTest.php) also checks HTTP 409 for an unpaid delivery request. Record payment, deliver and refresh the customer history.
+4. Trace [OrderStatusChanged](../backend/app/Events/OrderStatusChanged.php) to [RecordOrderHistory](../backend/app/Listeners/RecordOrderHistory.php) and [QueueStatusEmail](../backend/app/Listeners/QueueStatusEmail.php). The [scheduler](../backend/routes/console.php) sends the queued message. Show how a mail outage affects delivery attempts in the [outage test](../backend/tests/Feature/StatusMailOutageTest.php).
 
-## Evidence to show together
+## Evidence and dates
 
-Use the latest [main checks](https://github.com/A7MADZARO/laptop-repair-management-system/actions?query=branch%3Amain), [merged pull requests](https://github.com/A7MADZARO/laptop-repair-management-system/pulls?q=is%3Apr+is%3Amerged) and [contributors](https://github.com/A7MADZARO/laptop-repair-management-system/graphs/contributors) for the live presentation. The figures below describe an earlier milestone.
+### Test and deployment baseline
 
-<details>
-<summary>Historical Phase 4 test run, Jira breakdown and commit counts</summary>
+At [11b5d56](https://github.com/A7MADZARO/laptop-repair-management-system/commit/11b5d56a1249d1e69a6f03c7a541d0ce83c3f454), [CI](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/50401075750) and [Docker smoke](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/50401075795) passed. A local run of this revision with PHP 8.3, MySQL 8.4 and Mailpit passed **33 tests with 871 assertions**. For the defense, refresh the test count from the [latest main run](https://github.com/A7MADZARO/laptop-repair-management-system/actions?query=branch%3Amain) and show the exact revision being demonstrated. Run the [browser journey](../deploy/qa/README.md) on isolated data.
 
-The [Phase 4 test run](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/49368253276) passed 14 PHP tests with 120 assertions. Open [Actions](https://github.com/A7MADZARO/laptop-repair-management-system/actions) and show the PHP test results, React lint/build, production browser check and the main release job. Open [the integration test](../backend/tests/Feature/OrderLifecycleTest.php) for invoice and authorization assertions.
+### Jira snapshot · 18 December 2026
 
-[Board](https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1) snapshot on 14 December 2026. Scope: SCRUM-1 through SCRUM-40, grouped by Sprint. All 40 tickets were Done.
+The [board](https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1) had 23 stories, 17 tasks and 69 subtasks marked Done. The estimates below count only stories and tasks. The planned ranges were revised retrospectively on 18 December to organize work by course phase. All 109 items were created on 14 November. The first three sprints closed on 18 December.
 
-| Sprint | Done tickets | Done points |
-|---|---:|---:|
-| 1 | 14 | 66 |
-| 2 | 8 | 63 |
-| 3 | 8 | 60 |
-| 4 | 10 | 62 |
-| Total | 40 | 251 |
+| Sprint | Planned range | Stories and tasks | Done points | Commitment in report |
+| --- | --- | ---: | ---: | ---: |
+| 1 | 6 Oct – 23 Oct | 14 | 66 | 0 |
+| 2 | 24 Oct – 11 Nov | 8 | 63 | 0 |
+| 3 | 12 Nov – 12 Dec | 8 | 60 | 0 |
+| 4 | 13 Dec – 22 Dec | 10 | 62 | Active at snapshot |
 
-Mean assigned Done points per group: 62.75. Jira returned future for all four sprints. Historical velocity requires completed sprints and a commitment snapshot. Open Jira Reports → Velocity for any subsequently closed sprints.
+The [Velocity report](https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1/reports/velocity) averaged **63 points** over the three closed sprints. Their planned starts predate issue creation, so the recorded commitment is zero. The fourth sprint's 62 Done points bring the scope total to 251. They were outside the closed-sprint average. Use issue histories and dated PRs to explain when work happened. These retrospective groups cannot establish a historical delivery rate.
 
-### GitHub authors on main through 916ed80
+### Contributions through 11b5d56
 
-| Account | Commits incl. merges | Share |
-|---|---:|---:|
-| A7MADZARO | 46 | 97.9% |
-| taqio0 | 1 | 2.1% |
-| Mothannaio | 0 | 0% |
+| Contributor | Commits excluding merges | Commits including merges |
+| --- | ---: | ---: |
+| Ahmad Zaro | 71 | 93 |
+| Taqi AbuSarhan | 18 | 37 |
+| Mothanna | 16 | 16 |
 
-![Commit counts](contributions.svg)
+Show the [contributor graph](https://github.com/A7MADZARO/laptop-repair-management-system/graphs/contributors) together with [merged pull requests and reviews](https://github.com/A7MADZARO/laptop-repair-management-system/pulls?q=is%3Apr+is%3Amerged). Commit totals depend on merge strategy and do not measure effort. Refresh the local counts before presenting.
 
-Counts come from author-filtered commit searches. [Contributors](https://github.com/A7MADZARO/laptop-repair-management-system/graphs/contributors) may exclude merges. [Peer approvals](https://github.com/A7MADZARO/laptop-repair-management-system/pull/21) are separate evidence. Refresh the graph before presenting. The speaking order above is a proposed rehearsal plan.
-
-</details>
+```sh
+git fetch origin main
+git rev-parse origin/main
+git shortlog -sn --no-merges origin/main
+git shortlog -sn origin/main
+```

@@ -2,7 +2,13 @@
 Laptop Repair Shop Management System | Track B
 Team: Ahmad Al-Zaro (231216), Taqi Abu Sarhan (231220), Muthanna Al-Namoura (237574).
 
-## Implementation evidence
+## Integration history
+
+This page preserves the original Phase 3 work breakdown. The [current repository](https://github.com/A7MADZARO/laptop-repair-management-system) contains the integrated application. The [original Phase 2 commit](https://github.com/taqio0/laptop-repair-shop-system/commit/c21fdeee597a5a77aecf5d8043c7338cdebbfd37) and [design notes](phase-2-baseline.md) remain historical references.
+
+The entries below identify the early implementation branches. Some changes reached main through later integration PRs. See [the backend integration](https://github.com/A7MADZARO/laptop-repair-management-system/pull/47), [backend fixes](https://github.com/A7MADZARO/laptop-repair-management-system/pull/54), [report corrections](https://github.com/A7MADZARO/laptop-repair-management-system/pull/70) and [browser acceptance suite](../deploy/qa/README.md).
+
+## Original implementation branches
 - PRs #1–2: Laravel, Docker configuration, 13 domain tables, Eloquent models and seed data.
 - PR #3: Sanctum authentication and role middleware.
 - PR #4: repair workflow and State/Observer foundations.
@@ -14,26 +20,17 @@ Team: Ahmad Al-Zaro (231216), Taqi Abu Sarhan (231220), Muthanna Al-Namoura (237
 - PR #16: live registration, technician item entry, payment and cancellation validation.
 - Management UI branch feature/SCRUM-24-management-ui: customer, employee, catalog and settings forms.
 - PR #17: repair lifecycle integration test.
-The reviewed implementation branches are not merged into main; peer approval remains pending.
 
 ## Architecture and patterns
-React sends JSON requests to Laravel /api/v1. Controllers enforce permissions and coordinate database operations in MySQL. Eloquent models map the Phase 2 entities. OrderState selects concrete state objects to express allowed transitions. OrderStatusChanged decouples status changes from RecordOrderHistory and QueueStatusEmail listeners. Scheduler commands handle expiry and notification delivery.
 
-## Verified testing evidence
-CI run #29 (47444334832) completed successfully: https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/47444334832 . The automated suite covers state transitions, anonymous 401, forbidden 403, catalog create/update/deactivate, and the repair lifecycle from booking through paid delivery, including rejection of unpaid delivery. React production build passed. Earlier CI failures involving Laravel bootstrap, runtime directories and Mockery were addressed in PRs #13–15. Full TC-01–TC-33 regression and browser acceptance are not yet verified.
+See [the runtime architecture](architecture.md) for request handling, scoped access, stock transactions, State classes, event listeners and scheduled mail delivery.
 
-## Agile evidence
-Jira project SCRUM uses four planned sprints. The Phase 2 baseline contains 40 parent-level items and 251 planned story points. These are planned totals, not completed velocity. Feature branches reference Jira keys. Peer approvals, completed ticket counts and actual completed points must be collected from live Jira/GitHub after verification.
+## Testing and Agile evidence
 
-Jira evidence comments have been added to SCRUM-25, 23, 26, 36, 38, 31, 27, 21, 7, 28, 33 and 40. Board: https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1/backlog . No completed points are claimed from these comments.
+[CI run 29](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/47444334832) is a Phase 3 checkpoint covering authentication, transitions, catalog changes, invoice handling and the frontend build. PRs 13 through 15 addressed Laravel bootstrap, runtime directories and Mockery issues.
 
-## Outstanding acceptance gates
-- Verify migrations, seed, authentication, order transitions, stock transactions and invoice flow on MySQL.
-- Complete API contract alignment, UI forms, translations and end-to-end browser tests.
-- Verify SMTP, scheduler, PDF output and Docker Compose on team machines.
-- Expand integration tests to cover complete CRUD and business rules; add mocked dependency tests.
-- Obtain genuine peer reviews, merge approved PRs, and update Jira with actual completion evidence.
-- Record final CI run, screenshots, completed story points and known limitations before submission.
+The later [demonstration guide](defense.md) includes a dated test baseline, Jira snapshot and commands to refresh contribution data. Review the [test suite](../backend/tests), [browser scenarios](../deploy/qa) and latest successful main run before recording final results. A route count alone does not establish acceptance of all requirements.
 
-## Repository
-https://github.com/A7MADZARO/laptop-repair-management-system
+## Release checks
+
+Use the [deployment guide](phase4.md) to verify the deployed revision and public documentation. Record live SMTP delivery, scheduler operation, recovery evidence and limitations separately from local checks. Keep test credentials, private data and raw database backups out of the submission.
