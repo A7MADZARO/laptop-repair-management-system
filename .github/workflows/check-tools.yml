@@ -1,0 +1,30 @@
+name: SCRUM-23 verify locked release tooling
+on:
+  push:
+    branches: [fix/SCRUM-23-release-checks]
+    paths: ['.github/workflows/check-tools.yml']
+permissions:
+  contents: read
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check dependency overrides without deploying
+        run: |
+          npm audit --json > "$RUNNER_TEMP/before.json" || jq '.vulnerabilities|keys' "$RUNNER_TEMP/before.json"
+          npm pkg set overrides.tar='^7.5.12'
+          npm install --package-lock-only --no-audit --ignore-scripts
+          npm ci
+          node_modules/.bin/railway --version
+          node_modules/.bin/swagger-cli validate frontend/public/openapi.json
+          for f in package-lock.json package.json; do
+            sha256sum "$f"
+            gzip -nc "$f" | base64 -w 3000 | sed "s|^|LOCK $f |"
+          done
+          npm audit --audit-level=high
