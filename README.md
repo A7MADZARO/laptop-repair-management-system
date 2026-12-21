@@ -49,7 +49,7 @@ The [React frontend](frontend/) calls a [Laravel API](backend/) authenticated by
 
 | Area | Resources |
 | :--- | :--- |
-| Design | [Architecture](docs/diagrams/architecture.png) · [Data model](docs/diagrams/erd.png) · [Use cases](docs/diagrams/usecase_diagram.png) |
+| Design | [Architecture](docs/architecture.md) · [Data model](docs/diagrams/erd.png) · [Use cases](docs/diagrams/usecase_diagram.png) |
 | API and operations | [OpenAPI contract](frontend/public/openapi.json) · [Docker](docs/docker.md) · [Email and scheduling](docs/notifications.md) |
 | Testing | [Feature tests](backend/tests/Feature/) · [Browser checks](deploy/qa/README.md) · [GitHub Actions](https://github.com/A7MADZARO/laptop-repair-management-system/actions) |
 | Delivery | [Railway deployment](docs/phase4.md) · [Demo walkthrough](docs/defense.md) · [Contributing](CONTRIBUTING.md) |

@@ -55,7 +55,7 @@ docker compose up --build -d --wait --wait-timeout 300
 
 | المجال | الروابط |
 | :--- | :--- |
-| التصميم | [معمارية النظام](diagrams/architecture.png) · [نموذج البيانات](diagrams/erd.png) · [حالات الاستخدام](diagrams/usecase_diagram.png) |
+| التصميم | [معمارية النظام](architecture.md) · [نموذج البيانات](diagrams/erd.png) · [حالات الاستخدام](diagrams/usecase_diagram.png) |
 | التشغيل | [مواصفات الواجهة البرمجية](../frontend/public/openapi.json) · [Docker](docker.md) · [الإشعارات والجدولة](notifications.md) |
 | الاختبارات | [اختبارات الوظائف](../backend/tests/Feature/) · [اختبارات المتصفّح](../deploy/qa/README.md) · [نتائج الفحوصات](https://github.com/A7MADZARO/laptop-repair-management-system/actions) |
 | التسليم | [النشر على Railway](phase4.md) · [سيناريو العرض](defense.md) · [دليل المساهمة](../CONTRIBUTING.md) |
