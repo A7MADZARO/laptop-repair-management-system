@@ -43,7 +43,7 @@ curl -fsS "$mailpit" | jq -er '
   "Mailpit received at " + .Created'
 
 # Isolate the restore by container, data volume, network and credential.
-target=$(docker run -d --network none -e MYSQL_DATABASE=restore_test \
+target=$(docker run -d --network none -e MYSQL_DATABASE=repair \
   -e MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)" mysql:8.4)
 restore_db() {
   docker exec -i "$target" sh -ec 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec "$@"' sh "$@"
@@ -55,17 +55,41 @@ done
 dump=(mysqldump -uroot --single-transaction --skip-comments --no-tablespaces --set-gtid-purged=OFF --order-by-primary)
 source_db "${dump[@]}" repair > "$tmp/backup.sql"
 echo "Synthetic snapshot UTC $(date -u +%FT%TZ)"
-restore_db mysql -uroot restore_test < "$tmp/backup.sql"
-restore_db "${dump[@]}" restore_test > "$tmp/restored.sql"
-cmp "$tmp/backup.sql" "$tmp/restored.sql"
+restore_db mysql -uroot repair < "$tmp/backup.sql"
+# Compare the restored structures directly. SQL dump headers and session directives
+# are client-specific and are not part of the schema.
+cat > "$tmp/schema.sql" <<'SQL'
+SELECT TABLE_NAME, ENGINE, TABLE_COLLATION FROM information_schema.TABLES
+WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME;
+SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE,
+       COLUMN_DEFAULT, COLUMN_KEY, EXTRA, COLLATION_NAME FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION;
+SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, INDEX_TYPE
+FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;
+SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
+FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE()
+ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION;
+SELECT TABLE_NAME, CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE
+FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE()
+ORDER BY TABLE_NAME, CONSTRAINT_NAME;
+SQL
+source_db mysql -uroot -BN repair < "$tmp/schema.sql" > "$tmp/source.schema"
+restore_db mysql -uroot -BN repair < "$tmp/schema.sql" > "$tmp/target.schema"
+test -s "$tmp/source.schema"
+cmp "$tmp/source.schema" "$tmp/target.schema"
+echo 'Matched tables, columns, indexes and foreign keys'
 # Counts are exact, not InnoDB estimates.
 sql 'SHOW TABLES' > "$tmp/tables"
 while read -r table; do
   [[ $table =~ ^[a-z_]+$ ]]
   echo "SELECT '$table', COUNT(*) FROM \`$table\`;"
+  echo "CHECKSUM TABLE \`$table\` EXTENDED;"
 done < "$tmp/tables" > "$tmp/counts.sql"
 source_db mysql -uroot -BN repair < "$tmp/counts.sql" > "$tmp/before"
-restore_db mysql -uroot -BN restore_test < "$tmp/counts.sql" > "$tmp/after"
+restore_db mysql -uroot -BN repair < "$tmp/counts.sql" > "$tmp/after"
 cmp "$tmp/before" "$tmp/after"
-awk '{rows += $2} END {print "Restore matched schema, data and counts:", NR, "tables,", rows, "rows"}' "$tmp/after"
+awk 'NR % 2 {rows += $2} $2 == "NULL" {exit 1}
+     END {if (NR < 30 || rows < 1) exit 1
+          print "Restore matched schema, checksums and counts:", NR/2, "tables,", rows, "rows"}' "$tmp/after"
 echo "Isolated restore UTC $(date -u +%FT%TZ)"

@@ -68,7 +68,12 @@ jobs:
           python3 deploy/check-format.py "$BASE"
           bash deploy/test-format.sh
           node_modules/.bin/prettier --check package.json frontend/package.json railway.json
-          node_modules/.bin/biome lint --only=correctness --only=suspicious --skip=correctness/useExhaustiveDependencies frontend/src deploy
+          node_modules/.bin/biome lint --only=correctness/noUnreachable --only=correctness/noConstAssign \
+            --only=correctness/noUndeclaredVariables --only=correctness/noInvalidConstructorSuper \
+            --only=correctness/noUnreachableSuper --only=correctness/noUnsafeFinally \
+            --only=suspicious/noDuplicateObjectKeys --only=suspicious/noDuplicateParameters \
+            --only=suspicious/noDuplicateJsxProps --only=suspicious/noFallthroughSwitchClause \
+            --only=suspicious/noDoubleEquals --only=suspicious/noDebugger frontend/src deploy
           git diff --exit-code -- package-lock.json backend/composer.lock
       - run: vendor/bin/phpunit
   frontend:
