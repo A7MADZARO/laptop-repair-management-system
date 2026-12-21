@@ -1,0 +1,137 @@
+name: SCRUM-23 clean checkout diagnostics
+on:
+  push:
+    branches: [fix/SCRUM-23-release-checks]
+    paths: ['.github/workflows/release-probe.yml']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, mbstring
+      - name: Resolve public dependencies without running project scripts
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          (cd frontend && npm install --package-lock-only --ignore-scripts --no-audit)
+          (cd backend && composer update --no-install --no-interaction --no-scripts --no-plugins)
+          for f in package-lock.json frontend/package-lock.json backend/composer.lock; do
+            sha256sum "$f"
+            gzip -nc "$f" | base64 -w 3000 | sed "s|^|LOCK $f |"
+          done
+          git ls-files backend/database/migrations frontend/src deploy/qa
+          cat backend/database/migrations/*.php
+          node_modules/.bin/biome lint --diagnostic-level=error --max-diagnostics=20 frontend/src || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-locks
+          retention-days: 1
+          path: |
+            package-lock.json
+            frontend/package-lock.json
+            backend/composer.lock
+  price:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: testroot
+          MYSQL_DATABASE: repair_test
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: repair_test
+      DB_USERNAME: root
+      DB_PASSWORD: testroot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, mbstring
+      - name: Compare pre-invoice staff and manager edits on main and the role change
+        run: |
+          set -eu
+          for sha in 11b5d56a1249d1e69a6f03c7a541d0ce83c3f454 831bfe16ec1a19481c1ea8d150430739e644b864; do
+            echo "Checkout $sha"
+            git worktree add --detach "$RUNNER_TEMP/$sha" "$sha"
+            (
+              cd "$RUNNER_TEMP/$sha/backend"
+              composer install --prefer-dist --no-progress --quiet
+              python3 - <<'PY'
+          from pathlib import Path
+          f = Path('tests/Feature/OrderLifecycleTest.php')
+          s = f.read_text()
+          start = s.index(' $invoice=')
+          end = s.index(' $pdf=', start)
+          s = s[:start] + """
+           $line = \\Illuminate\\Support\\Facades\\DB::table('order_services')->where('order_id',$id)->value('id');
+           foreach ([$staff, $this->actor('manager')] as $actor) {
+               $this->asActor($actor);
+               $response=$this->putJson($url.'/services/'.$line,['price'=>51.25]);
+               fwrite(STDERR, $actor->role.' price edit before invoice HTTP '.$response->status().PHP_EOL);
+           }
+          """ + "\n }\n}\n"
+          f.write_text(s)
+          PY
+              vendor/bin/phpunit --filter testRepairLifecycle tests/Feature/OrderLifecycleTest.php
+            )
+          done
+  accounts:
+    needs: price
+    runs-on: ubuntu-latest
+    services:
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: testroot
+          MYSQL_DATABASE: repair_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_SMTP: '1'
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: repair_test
+      DB_USERNAME: root
+      DB_PASSWORD: testroot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 7359a686c6868bf57c2d8f1b4a4eb1b245985ec0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, mbstring
+      - run: composer install --no-interaction --prefer-dist
+      - run: find app routes database tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: vendor/bin/phpunit
+
