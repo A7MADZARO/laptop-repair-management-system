@@ -3,6 +3,8 @@ RUN apt-get update && apt-get install -y git unzip libonig-dev libpng-dev libjpe
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 COPY . .
-RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs && composer install --no-interaction --prefer-dist
+RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
+ && test -s composer.lock && composer validate --no-check-publish \
+ && composer install --no-interaction --prefer-dist
 EXPOSE 8000
 CMD ["php","artisan","serve","--host=0.0.0.0"]

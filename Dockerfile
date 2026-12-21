@@ -1,8 +1,9 @@
 FROM node:22-alpine AS ui
 WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit
 COPY frontend/ ./
-RUN npm install --no-audit && npm run build \
- && npm install --no-save swagger-ui-dist@5.29.5 \
+RUN npm run build \
  && cp node_modules/swagger-ui-dist/swagger-ui-bundle.js node_modules/swagger-ui-dist/swagger-ui.css dist/
 
 FROM php:8.3-apache-bookworm AS runtime
@@ -21,6 +22,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y unzip git
 COPY backend/ ./
 RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
+ && test -s composer.lock && composer validate --no-check-publish \
  && composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader \
  && composer check-platform-reqs --no-dev
 
