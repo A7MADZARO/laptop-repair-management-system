@@ -8,6 +8,12 @@ return Application::configure(basePath: dirname(__DIR__))
     if (env('RAILWAY_PUBLIC_DOMAIN')) {
         $middleware->trustProxies(at: '*', headers: Illuminate\Http\Request::HEADER_X_FORWARDED_PROTO);
     }
+
+    // Check the previous activity before Sanctum refreshes last_used_at.
+    $middleware->prependToPriorityList(
+        \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+        \App\Http\Middleware\TokenActivity::class
+    );
  })
  ->withExceptions(function(Exceptions $exceptions){$exceptions->shouldRenderJsonWhen(fn($request,$e)=>$request->is('api/*')||$request->expectsJson());})
  ->create();
