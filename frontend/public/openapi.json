@@ -3,7 +3,7 @@
   "info": {
     "title": "Laptop Repair Management API",
     "version": "1.0.0",
-    "description": "Send Accept: application/json. POST /auth/login returns token and user. Paste the token alone into Authorize. Use the emailed URL unchanged for signed operations. Writes change live records."
+    "description": "Bearer authentication unless marked public. POST /auth/login returns token and user. Paste the token alone into Authorize. Use the original signed URLs from email without editing or reordering query parameters. A browser requesting text/html without JSON gets localized account pages. JSON clients should send Accept: application/json. Writes change live records."
   },
   "servers": [
     {
@@ -15,6 +15,68 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer"
+      }
+    },
+    "responses": {
+      "Throttled": {
+        "description": "Rate limit reached",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Access denied",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "InvalidInput": {
+        "description": "Validation or transition rejected",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "description": "Missing or expired bearer token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Missing or outside scope",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflicting resource state",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
       }
     }
   },
@@ -35,7 +97,14 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -67,7 +136,8 @@
                     "type": "string"
                   },
                   "password": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 8
                   },
                   "password_confirmation": {
                     "type": "string"
@@ -86,16 +156,27 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "description": "Invalid input, including an email already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Rate limit reached"
+            "$ref": "#/components/responses/Throttled"
           }
         }
       }
@@ -113,16 +194,40 @@
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "ar"
+              ]
+            },
+            "description": "Signed on new links. Omit only if absent from the original URL."
+          },
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Preserve when included in the signed link."
           },
           {
             "name": "expires",
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Expiration in Unix seconds. Issued links last one day."
           },
           {
             "name": "signature",
@@ -130,30 +235,64 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "nonce",
-            "in": "query",
-            "schema": {
-              "type": "string"
             },
-            "description": "Keep the emailed URL intact."
+            "description": "Signature from the emailed URL."
           }
         ],
         "security": [],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Email verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "description": "Invalid link or expired link with recovery option",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Already verified or ineligible"
-          },
-          "429": {
-            "description": "Rate limit reached"
+            "description": "Already verified or unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },
@@ -162,7 +301,7 @@
           "auth"
         ],
         "summary": "POST /auth/verify-email",
-        "description": "Public",
+        "description": "Submit the complete signed verification URL as token. Responses are JSON.",
         "parameters": [],
         "security": [],
         "requestBody": {
@@ -174,7 +313,8 @@
                 "properties": {
                   "token": {
                     "type": "string",
-                    "description": "Full signed verification URL"
+                    "description": "Full signed verification URL",
+                    "maxLength": 2048
                   }
                 },
                 "required": [
@@ -186,19 +326,41 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "Already verified or ineligible"
+            "description": "Already verified or ineligible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           },
           "429": {
-            "description": "Rate limit reached"
+            "$ref": "#/components/responses/Throttled"
           }
         }
       }
@@ -209,7 +371,7 @@
           "auth"
         ],
         "summary": "POST /auth/login",
-        "description": "Public",
+        "description": "Public. Five attempts per minute via the shared IP throttle. Successful attempts also consume this budget.",
         "parameters": [],
         "security": [],
         "requestBody": {
@@ -237,22 +399,45 @@
         },
         "responses": {
           "200": {
-            "description": "Bearer token and user"
+            "description": "Bearer token and user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "token",
+                    "user"
+                  ],
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "user": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "Invalid credentials"
+            "description": "Invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Role, signature or account rejected"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           },
           "429": {
-            "description": "Rate limit reached"
+            "$ref": "#/components/responses/Throttled"
           }
         }
       }
@@ -267,13 +452,17 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
-          },
-          "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Unauthenticated"
           }
         }
       },
@@ -306,18 +495,33 @@
         },
         "responses": {
           "200": {
-            "description": "Updated user in data, including preferred_language"
+            "description": "Updated user in data, including preferred_language",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
-            "description": "Language must be ar or en"
+            "description": "Language must be ar or en",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Customer only. Set the language used in order status messages."
       }
     },
     "/auth/logout": {
@@ -333,13 +537,7 @@
             "description": "No content"
           },
           "401": {
-            "description": "Missing or expired bearer token"
-          },
-          "403": {
-            "description": "Role, signature or account rejected"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Unauthenticated"
           }
         }
       }
@@ -363,13 +561,20 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       }
@@ -433,13 +638,17 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
-          },
-          "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Unauthenticated"
           }
         }
       },
@@ -448,7 +657,7 @@
           "orders"
         ],
         "summary": "POST /orders",
-        "description": "Customer, staff or manager. Provide device_id or device. Staff must supply customer_id.",
+        "description": "Customers book online for themselves. Staff and managers must supply customer_id for walk-in receipt. Provide an existing device_id or a device object.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -488,6 +697,18 @@
                 },
                 "required": [
                   "fault_description"
+                ],
+                "anyOf": [
+                  {
+                    "required": [
+                      "device_id"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "device"
+                    ]
+                  }
                 ]
               }
             }
@@ -495,19 +716,43 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Device outside the selected customer account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "description": "Serial belongs to another customer or device has an open order. Only matching owners receive the open order number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -531,16 +776,20 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
-          },
-          "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -564,19 +813,33 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
-          "409": {
-            "description": "Conflicting state where applicable"
+          "422": {
+            "description": "Invalid transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -618,22 +881,29 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -657,19 +927,26 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -680,7 +957,7 @@
           "orders"
         ],
         "summary": "PATCH /orders/{id}/status",
-        "description": "Assigned technician for repairs, staff or manager for delivery",
+        "description": "Assigned technician for technical changes. Staff or manager for receipt or paid delivery. Use the cancellation endpoint to cancel.",
         "parameters": [
           {
             "name": "id",
@@ -712,22 +989,29 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -769,22 +1053,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -808,16 +1096,20 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
-          },
-          "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -833,7 +1125,14 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -857,13 +1156,20 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       },
@@ -902,19 +1208,23 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -964,22 +1274,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1021,22 +1335,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1051,13 +1369,17 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
-          },
-          "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Unauthenticated"
           }
         }
       },
@@ -1095,19 +1417,23 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1156,22 +1482,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1213,22 +1543,29 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1274,22 +1611,29 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1324,16 +1668,16 @@
             "description": "No content"
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -1377,6 +1721,18 @@
                 },
                 "required": [
                   "price"
+                ],
+                "anyOf": [
+                  {
+                    "required": [
+                      "service_id"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "custom_name"
+                    ]
+                  }
                 ]
               }
             }
@@ -1384,22 +1740,29 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1410,7 +1773,7 @@
           "orders"
         ],
         "summary": "PUT /orders/{id}/services/{item}",
-        "description": "Assigned technician",
+        "description": "Before invoicing, staff and managers may adjust a price. Assigned technicians may edit during diagnosis, waiting for a part or repair.",
         "parameters": [
           {
             "name": "id",
@@ -1452,22 +1815,29 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       },
@@ -1500,16 +1870,16 @@
             "description": "No content"
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -1533,19 +1903,36 @@
         ],
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "Ineligible order or no billable items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -1569,16 +1956,23 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -1602,19 +1996,26 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -1629,13 +2030,20 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       }
@@ -1669,8 +2077,18 @@
                 "type": "object",
                 "properties": {
                   "value": {
-                    "type": "string",
-                    "example": "15"
+                    "description": "Non-negative inspection fee up to 99999999.99 or an integer booking lifetime of 1 to 365 days. Numeric strings accepted.",
+                    "oneOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 99999999.99
+                      },
+                      {
+                        "type": "string",
+                        "example": "15"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -1682,22 +2100,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1708,7 +2130,7 @@
           "reports"
         ],
         "summary": "GET /reports/{type}",
-        "description": "Manager only. Orders use creation date and average_repair_time in decimal hours from receipt to first Ready, excluding missing or invalid intervals. Revenue counts paid invoices by payment date. Date bounds are inclusive. Stock is current, with stock_value and out_of_stock per part. JSON includes data and summary. PDF includes the same totals.",
+        "description": "Manager. JSON by default or a PDF with format=pdf. Dates filter order creation and payment respectively. Stock reflects current active parts.",
         "parameters": [
           {
             "name": "type",
@@ -1752,23 +2174,48 @@
                 "json"
               ]
             }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "description": "Language of the PDF.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "en"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1783,13 +2230,20 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       }
@@ -1801,16 +2255,79 @@
         ],
         "summary": "GET /users",
         "description": "Manager",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "technician",
+                "staff"
+              ]
+            }
+          },
+          {
+            "name": "is_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Paginated staff and technicians with meta. Active technicians with open assignments include open_order_numbers and deactivation_warning.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "Invalid filter or page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       },
@@ -1819,7 +2336,7 @@
           "users"
         ],
         "summary": "POST /users",
-        "description": "Manager",
+        "description": "Manager. Creates the employee and sends a signed password invitation.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1858,19 +2375,30 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "description": "Invalid fields or duplicate email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -1881,7 +2409,7 @@
           "users"
         ],
         "summary": "PUT /users/{id}",
-        "description": "Manager",
+        "description": "Manager. Updates supplied fields only. Omitting all fields leaves the employee unchanged.",
         "parameters": [
           {
             "name": "id",
@@ -1893,7 +2421,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -1919,22 +2447,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -1976,22 +2508,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -2003,16 +2539,79 @@
         ],
         "summary": "GET /employees",
         "description": "Manager",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "technician",
+                "staff"
+              ]
+            }
+          },
+          {
+            "name": "is_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Paginated staff and technicians with meta. Active technicians with open assignments include open_order_numbers and deactivation_warning.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "Invalid filter or page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       },
@@ -2021,7 +2620,7 @@
           "employees"
         ],
         "summary": "POST /employees",
-        "description": "Manager",
+        "description": "Manager. Creates the employee and sends a signed password invitation.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -2060,19 +2659,30 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "description": "Invalid fields or duplicate email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -2083,7 +2693,7 @@
           "employees"
         ],
         "summary": "PUT /employees/{id}",
-        "description": "Manager",
+        "description": "Manager. Updates supplied fields only. Omitting all fields leaves the employee unchanged.",
         "parameters": [
           {
             "name": "id",
@@ -2095,7 +2705,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -2121,22 +2731,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -2178,22 +2792,26 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
-          },
-          "409": {
-            "description": "Conflicting state where applicable"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -2205,16 +2823,41 @@
         ],
         "summary": "GET /customers",
         "description": "Staff or manager",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Name, phone or email"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       },
@@ -2223,7 +2866,7 @@
           "customers"
         ],
         "summary": "POST /customers",
-        "description": "Staff or manager",
+        "description": "Staff or manager. Match a walk-in by phone or email. Only new customers with an email receive a signed password link.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -2240,7 +2883,8 @@
                   },
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "nullable": true
                   }
                 },
                 "required": [
@@ -2252,20 +2896,51 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Existing customer returned unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "description": "Multiple customers match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "description": "Invalid fields or email held by another role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -2276,7 +2951,7 @@
           "employees"
         ],
         "summary": "POST /employees/{id}/invite",
-        "description": "Manager",
+        "description": "Manager. Resend a signed password link for an active staff member or technician without a password. No request body.",
         "parameters": [
           {
             "name": "id",
@@ -2289,22 +2964,44 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "description": "Inactive, missing address or already has a password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Rate limit reached"
+            "$ref": "#/components/responses/Throttled"
           }
         }
       }
@@ -2314,8 +3011,6 @@
         "tags": [
           "employees"
         ],
-        "summary": "GET /employees/{id}/activate",
-        "description": "Public",
         "parameters": [
           {
             "name": "id",
@@ -2326,12 +3021,27 @@
             }
           },
           {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "ar"
+              ]
+            },
+            "description": "Signed on new links. Omit only if absent from the original URL."
+          },
+          {
             "name": "expires",
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Expiration in Unix seconds. Issued links last one day."
           },
           {
             "name": "signature",
@@ -2339,22 +3049,58 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Signature from the emailed URL."
           }
         ],
         "security": [],
+        "summary": "Open the staff or technician password form",
+        "description": "A valid link returns an HTML form even for JSON clients. Only an HTML browser request checks account availability on GET. Ten requests per minute.",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Password form",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "description": "Expired or invalid signed URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
-          "404": {
-            "description": "Missing or outside scope"
+          "409": {
+            "description": "Account unavailable to the browser",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Rate limit reached"
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       },
@@ -2362,8 +3108,6 @@
         "tags": [
           "employees"
         ],
-        "summary": "POST /employees/{id}/activate",
-        "description": "Public",
         "parameters": [
           {
             "name": "id",
@@ -2374,12 +3118,27 @@
             }
           },
           {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "ar"
+              ]
+            },
+            "description": "Signed on new links. Omit only if absent from the original URL."
+          },
+          {
             "name": "expires",
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string"
-            }
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Expiration in Unix seconds. Issued links last one day."
           },
           {
             "name": "signature",
@@ -2387,10 +3146,13 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Signature from the emailed URL."
           }
         ],
         "security": [],
+        "summary": "Set the staff or technician password",
+        "description": "POST to the exact signed GET URL, including its original query. Browser forms use URL encoding. JSON input always selects a JSON response. Five submissions per minute.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2399,10 +3161,35 @@
                 "type": "object",
                 "properties": {
                   "password": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 8,
+                    "format": "password"
                   },
                   "password_confirmation": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "password",
+                    "description": "Repeat the password exactly."
+                  }
+                },
+                "required": [
+                  "password",
+                  "password_confirmation"
+                ]
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "format": "password"
+                  },
+                  "password_confirmation": {
+                    "type": "string",
+                    "format": "password",
+                    "description": "Repeat the password exactly."
                   }
                 },
                 "required": [
@@ -2415,22 +3202,92 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Password set and email verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "description": "Expired or invalid signed URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Missing or outside scope"
+            "description": "No matching account for this role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Conflicting state where applicable"
+            "description": "Inactive or already activated account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "description": "Password validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Rate limit reached"
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
@@ -2450,6 +3307,18 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "description": "Language of the PDF.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "en"
+              ]
+            }
           }
         ],
         "responses": {
@@ -2465,13 +3334,13 @@
             }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -2514,6 +3383,18 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "description": "Language of the PDF.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "en"
+              ]
+            }
           }
         ],
         "responses": {
@@ -2529,16 +3410,16 @@
             }
           },
           "401": {
-            "description": "Missing or expired bearer token"
+            "$ref": "#/components/responses/Unauthenticated"
           },
           "403": {
-            "description": "Role, signature or account rejected"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "Missing or outside scope"
+            "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "Validation or transition rejected"
+            "$ref": "#/components/responses/InvalidInput"
           }
         }
       }
@@ -2566,18 +3447,357 @@
                   }
                 }
               }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
             }
           }
         },
         "responses": {
           "202": {
-            "description": "Accepted regardless of account eligibility"
+            "description": "Accepted regardless of account eligibility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid email"
+            "description": "Invalid email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Rate limited"
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{id}/activate": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "ar"
+              ]
+            },
+            "description": "Signed on new links. Omit only if absent from the original URL."
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Expiration in Unix seconds. Issued links last one day."
+          },
+          {
+            "name": "signature",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Signature from the emailed URL."
+          }
+        ],
+        "security": [],
+        "summary": "Open the walk-in customer password form",
+        "description": "A valid link returns an HTML form even for JSON clients. Only an HTML browser request checks account availability on GET. Ten requests per minute.",
+        "responses": {
+          "200": {
+            "description": "Password form",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Expired or invalid signed URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Account unavailable to the browser",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "ar"
+              ]
+            },
+            "description": "Signed on new links. Omit only if absent from the original URL."
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Expiration in Unix seconds. Issued links last one day."
+          },
+          {
+            "name": "signature",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Signature from the emailed URL."
+          }
+        ],
+        "security": [],
+        "summary": "Set the walk-in customer password",
+        "description": "POST to the exact signed GET URL, including its original query. Browser forms use URL encoding. JSON input always selects a JSON response. Five submissions per minute.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "format": "password"
+                  },
+                  "password_confirmation": {
+                    "type": "string",
+                    "format": "password",
+                    "description": "Repeat the password exactly."
+                  }
+                },
+                "required": [
+                  "password",
+                  "password_confirmation"
+                ]
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "format": "password"
+                  },
+                  "password_confirmation": {
+                    "type": "string",
+                    "format": "password",
+                    "description": "Repeat the password exactly."
+                  }
+                },
+                "required": [
+                  "password",
+                  "password_confirmation"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password set and email verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Expired or invalid signed URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No matching account for this role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Inactive or already activated account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Password validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
