@@ -13,7 +13,7 @@ final class OrderListenerTest extends OrderContractCase
         $this->freezeSecond();
         $order = $this->orderFor($this->actor('customer'), 'Under Diagnosis');
         $actor = $this->actor('technician');
-        (new RecordOrderHistory)->handle(new OrderStatusChanged($order, 'Received', $actor->id));
+        (new RecordOrderHistory())->handle(new OrderStatusChanged($order, 'Received', $actor->id));
 
         $this->assertDatabaseCount('order_status_history', 1);
         $this->assertDatabaseHas('order_status_history', [
@@ -27,7 +27,7 @@ final class OrderListenerTest extends OrderContractCase
     {
         $customer = $this->actor('customer');
         $order = $this->orderFor($customer, 'Ready');
-        (new QueueStatusEmail)->handle(new OrderStatusChanged($order, 'Under Repair', null));
+        (new QueueStatusEmail())->handle(new OrderStatusChanged($order, 'Under Repair', null));
         $order->update(['status' => 'Delivered']);
 
         $this->assertDatabaseCount('email_notifications', 1);
@@ -43,7 +43,7 @@ final class OrderListenerTest extends OrderContractCase
         $customer = $this->actor('customer');
         $customer->update(['email' => null]);
         $order = $this->orderFor($customer, 'Received');
-        (new QueueStatusEmail)->handle(new OrderStatusChanged($order, 'Booked', null));
+        (new QueueStatusEmail())->handle(new OrderStatusChanged($order, 'Booked', null));
 
         $this->assertDatabaseCount('email_notifications', 0);
     }

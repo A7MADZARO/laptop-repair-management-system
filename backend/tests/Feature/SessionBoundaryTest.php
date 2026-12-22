@@ -49,4 +49,26 @@ final class SessionBoundaryTest extends OrderContractCase
         $login()->assertUnauthorized();
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
+
+    public function test_rejected_logins_issue_no_token_and_logout_revokes_the_active_token(): void
+    {
+        $password = Illuminate\Support\Str::random(16);
+        $user = $this->actor('customer');
+        $user->update(['password_hash' => Illuminate\Support\Facades\Hash::make($password)]);
+        $credentials = ['email' => $user->email, 'password' => $password];
+        $path = '/api/v1/auth/login';
+        $this->postJson($path, ['password' => 'wrong'] + $credentials)->assertUnauthorized();
+        $user->update(['email_verified_at' => null]);
+        $this->postJson($path, $credentials)->assertForbidden();
+        $user->update(['email_verified_at' => now(), 'is_active' => false]);
+        $this->postJson($path, $credentials)->assertForbidden();
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+
+        $user->update(['is_active' => true]);
+        $token = $this->postJson($path, $credentials)->assertOk()->json('token');
+        $this->withToken($token)->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
 }
