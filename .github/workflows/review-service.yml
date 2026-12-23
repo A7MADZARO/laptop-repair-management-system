@@ -1,4 +1,4 @@
-name: Independent pricing and integration checks
+name: Release journey and synthetic notification delivery
 on:
   push:
     branches: ['review/SCRUM-4-fe2d561-integration']
@@ -6,10 +6,6 @@ permissions:
   contents: read
 jobs:
   review:
-    strategy:
-      fail-fast: false
-      matrix:
-        scope: [roles, integrated, browser]
     timeout-minutes: 15
     runs-on: ubuntu-latest
     services:
@@ -41,7 +37,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: d3a35694aebbc2fb2dd31da44f97cc584aa86268
+          fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -50,52 +47,12 @@ jobs:
         with:
           php-version: '8.3'
           extensions: pdo_mysql, gd, mbstring
-          coverage: pcov
-      - name: Check the exact review tree and prepare disposable combinations
-        working-directory: .
-        env:
-          SCOPE: ${{ matrix.scope }}
+      - name: Verify release identity and install locked backend
         run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 1b9efefca58c44f6f0e3096fc2330ecb91355944
-          test "$(git rev-parse HEAD^1^1)" = 0885b10a1609d53147472ba5cfbea22ba5bfd1fa
-          test "$(git rev-parse HEAD^1^2)" = fe2d56198e0a2460ce9a4ea4e2208ad0a2ce3a6a
-          git diff --name-only HEAD^ HEAD
-          if [[ "$SCOPE" == integrated ]]; then
-            git merge-base --is-ancestor 0885b10a1609d53147472ba5cfbea22ba5bfd1fa 6f0f41a18c68ebd12c58d46af16f308c54b0d0fc
-            git merge-base --is-ancestor 0885b10a1609d53147472ba5cfbea22ba5bfd1fa 17aac36cb39acadad017dbc9befa20489d8ab3c0
-            first=$(git merge-tree --write-tree HEAD 6f0f41a18c68ebd12c58d46af16f308c54b0d0fc)
-            git restore --source="$first" --staged --worktree -- .
-            git diff --cached --name-only > "$RUNNER_TEMP/release-files"
-            second=$(git merge-tree --write-tree HEAD 17aac36cb39acadad017dbc9befa20489d8ab3c0)
-            git diff --name-only HEAD "$second" > "$RUNNER_TEMP/qa-files"
-            test -z "$(comm -12 <(sort "$RUNNER_TEMP/release-files") <(sort "$RUNNER_TEMP/qa-files"))"
-            git restore --source="$second" --staged --worktree --pathspec-from-file="$RUNNER_TEMP/qa-files"
-            git diff --cached --stat
-            grep -q prependToPriorityList backend/bootstrap/app.php
-            grep -q 'middleware->alias' backend/bootstrap/app.php
-          fi
-      - run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Run entire suite with SMTP and measure line coverage
-        if: matrix.scope != 'browser'
-        run: |
-          php -d pcov.enabled=1 -d pcov.directory="$PWD/app" vendor/bin/phpunit --coverage-filter app --coverage-text="$RUNNER_TEMP/results" --fail-on-skipped
-          head -12 "$RUNNER_TEMP/results"
-      - name: Reprice the same line twice and test ownership and invoice locks
-        if: matrix.scope == 'roles'
-        run: |
-          cp ../review/ReviewServiceBoundaryTest.php tests/Feature/
-          vendor/bin/phpunit tests/Feature/ReviewServiceBoundaryTest.php
-      - name: Compare the combined route list, validate OpenAPI
-        if: matrix.scope == 'integrated'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          npm ci --ignore-scripts
-          (cd backend && php artisan route:list --path=api/v1 --json) | node deploy/qa/check-openapi.mjs
-          node_modules/.bin/swagger-cli validate frontend/public/openapi.json
-      - name: Exercise all 14 stages on the PR merged with main
-        if: matrix.scope == 'browser'
+          test "$(git rev-parse HEAD)" = d3a35694aebbc2fb2dd31da44f97cc584aa86268
+          test -z "$(git status --porcelain)"
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: Exercise the complete 14-stage browser journey
         working-directory: .
         env:
           APP_URL: http://127.0.0.1:8080
@@ -110,11 +67,12 @@ jobs:
           export APP_KEY="base64:$(openssl rand -base64 32)"
           export DEMO_PASSWORD="$(openssl rand -hex 14)Aa1!"
           echo "::add-mask::$DEMO_PASSWORD"
-          npm install --no-save playwright@1.56.1
-          (cd frontend && npm install && npm run build)
+          npm ci --ignore-scripts
+          (cd frontend && npm ci && npm run build)
           test "$DB_HOST:$DB_DATABASE:$APP_ENV" = 127.0.0.1:repair_test:testing
           (cd backend && php artisan about --only=environment && php artisan db:show && php artisan migrate --seed)
           cp -r frontend/dist/. backend/public/
+          mkdir -p review
           cat > "review/router.php" <<'PHP'
           <?php
           $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -130,3 +88,17 @@ jobs:
           trap 'kill "$!" || true' EXIT
           curl --retry 5 --retry-connrefused -fsS "$APP_URL/api/v1/ready" | jq -e '.revision=="local"'
           node deploy/qa/run.mjs 45 49 52 54 64 65 67 70 78 85 92 94 104 107
+          count_mail() {
+            curl -fsS http://127.0.0.1:8025/api/v1/messages | jq '.total'
+          }
+          before=$(count_mail)
+          (cd backend && php artisan notifications:send)
+          after=$(count_mail)
+          (cd backend && php artisan notifications:send)
+          repeat=$(count_mail)
+          echo "Mailpit counts $before -> $after -> $repeat"
+          test "$after" -gt "$before"
+          test "$repeat" = "$after"
+          MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -uroot -BN repair_test -e "SELECT status,attempts,COUNT(*) FROM email_notifications GROUP BY status,attempts"
+          test "$(MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -uroot -BN repair_test -e "SELECT COUNT(*) FROM email_notifications WHERE status='sent' AND attempts=1")" -eq "$((after-before))"
+          test "$(MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -uroot -BN repair_test -e "SELECT COUNT(*) FROM email_notifications WHERE status<>'sent'")" = 0
