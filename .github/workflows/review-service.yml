@@ -91,6 +91,12 @@ jobs:
           count_mail() {
             curl -fsS http://127.0.0.1:8025/api/v1/messages | jq '.total'
           }
+          sql() {
+            MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -uroot -BN repair_test -e "$1"
+          }
+          sql 'SELECT type,status,attempts,COUNT(*) FROM email_notifications GROUP BY type,status,attempts'
+          queued=$(sql "SELECT COUNT(*) FROM email_notifications WHERE type='status_change' AND status='queued'")
+          test "$queued" -eq 9
           before=$(count_mail)
           (cd backend && php artisan notifications:send)
           after=$(count_mail)
@@ -99,6 +105,7 @@ jobs:
           echo "Mailpit counts $before -> $after -> $repeat"
           test "$after" -gt "$before"
           test "$repeat" = "$after"
-          MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -uroot -BN repair_test -e "SELECT status,attempts,COUNT(*) FROM email_notifications GROUP BY status,attempts"
-          test "$(MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -uroot -BN repair_test -e "SELECT COUNT(*) FROM email_notifications WHERE status='sent' AND attempts=1")" -eq "$((after-before))"
-          test "$(MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -uroot -BN repair_test -e "SELECT COUNT(*) FROM email_notifications WHERE status<>'sent'")" = 0
+          sql 'SELECT type,status,attempts,COUNT(*) FROM email_notifications GROUP BY type,status,attempts'
+          test "$((after-before))" -eq "$queued"
+          test "$(sql "SELECT COUNT(*) FROM email_notifications WHERE type='status_change' AND status='sent' AND attempts=1")" -eq "$queued"
+          test "$(sql "SELECT COUNT(*) FROM email_notifications WHERE status<>'sent'")" -eq 0
