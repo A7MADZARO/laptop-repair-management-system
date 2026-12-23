@@ -3,7 +3,7 @@
   "info": {
     "title": "Laptop Repair Management API",
     "version": "1.0.0",
-    "description": "Bearer authentication unless marked public. POST /auth/login returns token and user. Paste the token alone into Authorize. Use the original signed URLs from email without editing or reordering query parameters. A browser requesting text/html without JSON gets localized account pages. JSON clients should send Accept: application/json. Writes change live records."
+    "description": "Bearer authentication unless marked public. POST /auth/login returns token and user. Paste the token alone into Authorize. Use the original signed URLs from email without editing or reordering query parameters. A browser requesting text/html without JSON gets localized account pages. JSON clients should send Accept: application/json. Writes change live records. The x-route-roles extension lists roles checked by route middleware. Controllers may also restrict access by ownership, assignment, order status or invoice state."
   },
   "servers": [
     {
@@ -126,14 +126,17 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 255
                   },
                   "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 30
                   },
                   "password": {
                     "type": "string",
@@ -521,7 +524,10 @@
             }
           }
         },
-        "description": "Customer only. Set the language used in order status messages."
+        "description": "Customer only. Set the language used in order status messages.",
+        "x-route-roles": [
+          "customer"
+        ]
       }
     },
     "/auth/logout": {
@@ -555,7 +561,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         ],
@@ -576,7 +582,12 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           }
-        }
+        },
+        "x-route-roles": [
+          "customer",
+          "staff",
+          "manager"
+        ]
       }
     },
     "/orders": {
@@ -600,7 +611,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
@@ -616,7 +627,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "boolean"
             }
           },
           {
@@ -624,7 +635,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
@@ -632,7 +643,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
             }
           }
         ],
@@ -667,7 +681,8 @@
                 "type": "object",
                 "properties": {
                   "customer_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "nullable": true
                   },
                   "device_id": {
                     "type": "integer"
@@ -676,13 +691,16 @@
                     "type": "object",
                     "properties": {
                       "brand": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 255
                       },
                       "model": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 255
                       },
                       "serial_number": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 255
                       }
                     },
                     "required": [
@@ -692,7 +710,8 @@
                     ]
                   },
                   "fault_description": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 5000
                   }
                 },
                 "required": [
@@ -754,7 +773,12 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "customer",
+          "staff",
+          "manager"
+        ]
       }
     },
     "/orders/{id}": {
@@ -841,7 +865,11 @@
               }
             }
           }
-        }
+        },
+        "x-route-roles": [
+          "staff",
+          "manager"
+        ]
       }
     },
     "/orders/{id}/assign": {
@@ -905,7 +933,11 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "staff",
+          "manager"
+        ]
       }
     },
     "/orders/{id}/claim": {
@@ -948,7 +980,10 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           }
-        }
+        },
+        "x-route-roles": [
+          "technician"
+        ]
       }
     },
     "/orders/{id}/status": {
@@ -1041,7 +1076,8 @@
                 "type": "object",
                 "properties": {
                   "reason": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 2000
                   }
                 },
                 "required": [
@@ -1171,7 +1207,12 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           }
-        }
+        },
+        "x-route-roles": [
+          "technician",
+          "staff",
+          "manager"
+        ]
       },
       "post": {
         "tags": [
@@ -1188,13 +1229,17 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "quantity": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                   },
                   "unit_price": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 99999999.99
                   }
                 },
                 "required": [
@@ -1226,7 +1271,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/parts/{id}": {
@@ -1254,13 +1302,17 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "quantity": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                   },
                   "unit_price": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 99999999.99
                   }
                 },
                 "required": [
@@ -1295,7 +1347,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/parts/{id}/status": {
@@ -1356,7 +1411,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/services": {
@@ -1398,10 +1456,13 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "approx_price": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 99999999.99
                   },
                   "is_active": {
                     "type": "boolean"
@@ -1435,7 +1496,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/services/{id}": {
@@ -1463,10 +1527,13 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "approx_price": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 99999999.99
                   },
                   "is_active": {
                     "type": "boolean"
@@ -1503,7 +1570,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/orders/{id}/notes": {
@@ -1531,7 +1601,8 @@
                 "type": "object",
                 "properties": {
                   "note": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 5000
                   }
                 },
                 "required": [
@@ -1567,7 +1638,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "technician"
+        ]
       }
     },
     "/orders/{id}/parts": {
@@ -1598,7 +1672,8 @@
                     "type": "integer"
                   },
                   "quantity": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -1635,7 +1710,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "technician"
+        ]
       }
     },
     "/orders/{id}/parts/{item}": {
@@ -1679,7 +1757,10 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           }
-        }
+        },
+        "x-route-roles": [
+          "technician"
+        ]
       }
     },
     "/orders/{id}/services": {
@@ -1707,16 +1788,21 @@
                 "type": "object",
                 "properties": {
                   "service_id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "nullable": true
                   },
                   "custom_name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255,
+                    "nullable": true
                   },
                   "price": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0
                   },
                   "price_note": {
-                    "type": "string"
+                    "type": "string",
+                    "nullable": true
                   }
                 },
                 "required": [
@@ -1726,12 +1812,23 @@
                   {
                     "required": [
                       "service_id"
-                    ]
+                    ],
+                    "properties": {
+                      "service_id": {
+                        "type": "integer"
+                      }
+                    }
                   },
                   {
                     "required": [
                       "custom_name"
-                    ]
+                    ],
+                    "properties": {
+                      "custom_name": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
                   }
                 ]
               }
@@ -1764,7 +1861,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "technician"
+        ]
       }
     },
     "/orders/{id}/services/{item}": {
@@ -1800,10 +1900,12 @@
                 "type": "object",
                 "properties": {
                   "price": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0
                   },
                   "price_note": {
-                    "type": "string"
+                    "type": "string",
+                    "nullable": true
                   }
                 },
                 "required": [
@@ -1834,12 +1936,24 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "Invoice already issued or technician editing outside a permitted repair state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "technician",
+          "staff",
+          "manager"
+        ]
       },
       "delete": {
         "tags": [
@@ -1881,7 +1995,10 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           }
-        }
+        },
+        "x-route-roles": [
+          "technician"
+        ]
       }
     },
     "/orders/{id}/invoice": {
@@ -1934,7 +2051,11 @@
               }
             }
           }
-        }
+        },
+        "x-route-roles": [
+          "staff",
+          "manager"
+        ]
       }
     },
     "/invoices/{id}": {
@@ -1974,7 +2095,12 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           }
-        }
+        },
+        "x-route-roles": [
+          "customer",
+          "staff",
+          "manager"
+        ]
       }
     },
     "/invoices/{id}/pay": {
@@ -2017,7 +2143,11 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           }
-        }
+        },
+        "x-route-roles": [
+          "staff",
+          "manager"
+        ]
       }
     },
     "/settings": {
@@ -2045,7 +2175,11 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           }
-        }
+        },
+        "x-route-roles": [
+          "staff",
+          "manager"
+        ]
       }
     },
     "/settings/{key}": {
@@ -2121,7 +2255,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/reports/{type}": {
@@ -2217,7 +2354,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/technicians": {
@@ -2245,7 +2385,11 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           }
-        }
+        },
+        "x-route-roles": [
+          "staff",
+          "manager"
+        ]
       }
     },
     "/users": {
@@ -2329,7 +2473,10 @@
               }
             }
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       },
       "post": {
         "tags": [
@@ -2346,14 +2493,16 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "email": {
                     "type": "string",
                     "format": "email"
                   },
                   "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 30
                   },
                   "role": {
                     "type": "string",
@@ -2400,7 +2549,10 @@
               }
             }
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/users/{id}": {
@@ -2428,10 +2580,12 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 30
                   },
                   "role": {
                     "type": "string",
@@ -2468,7 +2622,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/users/{id}/status": {
@@ -2529,7 +2686,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/employees": {
@@ -2613,7 +2773,10 @@
               }
             }
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       },
       "post": {
         "tags": [
@@ -2630,14 +2793,16 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "email": {
                     "type": "string",
                     "format": "email"
                   },
                   "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 30
                   },
                   "role": {
                     "type": "string",
@@ -2684,7 +2849,10 @@
               }
             }
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/employees/{id}": {
@@ -2712,10 +2880,12 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 30
                   },
                   "role": {
                     "type": "string",
@@ -2752,7 +2922,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/employees/{id}/status": {
@@ -2813,7 +2986,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/customers": {
@@ -2859,7 +3035,11 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           }
-        }
+        },
+        "x-route-roles": [
+          "staff",
+          "manager"
+        ]
       },
       "post": {
         "tags": [
@@ -2876,15 +3056,18 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "phone": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 30
                   },
                   "email": {
                     "type": "string",
                     "format": "email",
-                    "nullable": true
+                    "nullable": true,
+                    "maxLength": 255
                   }
                 },
                 "required": [
@@ -2942,7 +3125,11 @@
               }
             }
           }
-        }
+        },
+        "x-route-roles": [
+          "staff",
+          "manager"
+        ]
       }
     },
     "/employees/{id}/invite": {
@@ -2988,7 +3175,14 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "No staff member or technician with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "409": {
             "description": "Inactive, missing address or already has a password",
@@ -3003,7 +3197,10 @@
           "429": {
             "$ref": "#/components/responses/Throttled"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/employees/{id}/activate": {
@@ -3342,7 +3539,12 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           }
-        }
+        },
+        "x-route-roles": [
+          "customer",
+          "staff",
+          "manager"
+        ]
       }
     },
     "/reports/{type}/pdf": {
@@ -3421,7 +3623,10 @@
           "422": {
             "$ref": "#/components/responses/InvalidInput"
           }
-        }
+        },
+        "x-route-roles": [
+          "manager"
+        ]
       }
     },
     "/auth/resend-verification": {
@@ -3443,7 +3648,8 @@
                 "properties": {
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 255
                   }
                 }
               }
@@ -3457,7 +3663,8 @@
                 "properties": {
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 255
                   }
                 }
               }
