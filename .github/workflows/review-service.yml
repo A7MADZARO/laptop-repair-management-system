@@ -1,0 +1,132 @@
+name: Independent pricing and integration checks
+on:
+  push:
+    branches: ['review/SCRUM-4-fe2d561-integration']
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [roles, integrated, browser]
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    services:
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: testroot
+          MYSQL_DATABASE: repair_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_SMTP: '1'
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: repair_test
+      DB_USERNAME: root
+      DB_PASSWORD: testroot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, mbstring
+          coverage: pcov
+      - name: Check the exact review tree and prepare disposable combinations
+        working-directory: .
+        env:
+          SCOPE: ${{ matrix.scope }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 1b9efefca58c44f6f0e3096fc2330ecb91355944
+          test "$(git rev-parse HEAD^1^1)" = 0885b10a1609d53147472ba5cfbea22ba5bfd1fa
+          test "$(git rev-parse HEAD^1^2)" = fe2d56198e0a2460ce9a4ea4e2208ad0a2ce3a6a
+          git diff --name-only HEAD^ HEAD
+          if [[ "$SCOPE" == integrated ]]; then
+            git merge-base --is-ancestor 0885b10a1609d53147472ba5cfbea22ba5bfd1fa 6f0f41a18c68ebd12c58d46af16f308c54b0d0fc
+            git merge-base --is-ancestor 0885b10a1609d53147472ba5cfbea22ba5bfd1fa 17aac36cb39acadad017dbc9befa20489d8ab3c0
+            first=$(git merge-tree --write-tree HEAD 6f0f41a18c68ebd12c58d46af16f308c54b0d0fc)
+            git restore --source="$first" --staged --worktree -- .
+            git diff --cached --name-only > "$RUNNER_TEMP/release-files"
+            second=$(git merge-tree --write-tree HEAD 17aac36cb39acadad017dbc9befa20489d8ab3c0)
+            git diff --name-only HEAD "$second" > "$RUNNER_TEMP/qa-files"
+            test -z "$(comm -12 <(sort "$RUNNER_TEMP/release-files") <(sort "$RUNNER_TEMP/qa-files"))"
+            git restore --source="$second" --staged --worktree --pathspec-from-file="$RUNNER_TEMP/qa-files"
+            git diff --cached --stat
+            grep -q prependToPriorityList backend/bootstrap/app.php
+            grep -q 'middleware->alias' backend/bootstrap/app.php
+          fi
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Run entire suite with SMTP and measure line coverage
+        if: matrix.scope != 'browser'
+        run: |
+          php -d pcov.enabled=1 -d pcov.directory="$PWD/app" vendor/bin/phpunit --coverage-filter app --coverage-text="$RUNNER_TEMP/results" --fail-on-skipped
+          head -12 "$RUNNER_TEMP/results"
+      - name: Reprice the same line twice and test ownership and invoice locks
+        if: matrix.scope == 'roles'
+        run: |
+          cp ../review/ReviewServiceBoundaryTest.php tests/Feature/
+          vendor/bin/phpunit tests/Feature/ReviewServiceBoundaryTest.php
+      - name: Compare the combined route list, validate OpenAPI
+        if: matrix.scope == 'integrated'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          (cd backend && php artisan route:list --path=api/v1 --json) | node deploy/qa/check-openapi.mjs
+          node_modules/.bin/swagger-cli validate frontend/public/openapi.json
+      - name: Exercise all 14 stages on the PR merged with main
+        if: matrix.scope == 'browser'
+        working-directory: .
+        env:
+          APP_URL: http://127.0.0.1:8080
+          MAIL_MAILER: smtp
+          MAIL_HOST: 127.0.0.1
+          MAIL_PORT: 1025
+          MAIL_FROM_ADDRESS: shop@example.test
+          SESSION_DRIVER: file
+          CACHE_STORE: file
+        run: |
+          set -euo pipefail
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          export DEMO_PASSWORD="$(openssl rand -hex 14)Aa1!"
+          echo "::add-mask::$DEMO_PASSWORD"
+          npm install --no-save playwright@1.56.1
+          (cd frontend && npm install && npm run build)
+          test "$DB_HOST:$DB_DATABASE:$APP_ENV" = 127.0.0.1:repair_test:testing
+          (cd backend && php artisan about --only=environment && php artisan db:show && php artisan migrate --seed)
+          cp -r frontend/dist/. backend/public/
+          cat > "review/router.php" <<'PHP'
+          <?php
+          $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+          if (str_starts_with($path, '/api/')) {
+              require __DIR__.'/../backend/public/index.php';
+          } elseif ($path === '/') {
+              readfile(__DIR__.'/../backend/public/index.html');
+          } else {
+              return false;
+          }
+          PHP
+          php -S 127.0.0.1:8080 -t backend/public "$PWD/review/router.php" >"$RUNNER_TEMP/server" 2>&1 &
+          trap 'kill "$!" || true' EXIT
+          curl --retry 5 --retry-connrefused -fsS "$APP_URL/api/v1/ready" | jq -e '.revision=="local"'
+          node deploy/qa/run.mjs 45 49 52 54 64 65 67 70 78 85 92 94 104 107
