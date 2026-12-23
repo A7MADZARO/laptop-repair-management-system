@@ -3,3 +3,10 @@
 **/.env
 .env
 **/storage/logs/*.log
+**/.env.*
+!**/.env.example
+**/auth.json
+**/.npmrc
+frontend/dist/
+backend/.phpunit.result.cache
+backend/.pint.cache

@@ -1,0 +1,10 @@
+{
+  "files": {
+    "includes": [
+      "**",
+      "!!**/vendor",
+      "!!**/node_modules",
+      "!!**/dist"
+    ]
+  }
+}
