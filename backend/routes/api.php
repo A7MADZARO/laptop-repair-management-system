@@ -10,16 +10,16 @@ Route::prefix('v1')->group(function(){
  Route::post('/auth/resend-verification',[AuthController::class,'resend'])->middleware('throttle:5,1,resend-verification');
  Route::post('/auth/login',[AuthController::class,'login'])->middleware('throttle:5,1');
  Route::middleware([TokenActivity::class,'auth:sanctum'])->group(function(){
- Route::patch('/auth/me',[AuthController::class,'language']);
+ Route::patch('/auth/me',[AuthController::class,'language'])->middleware('role:customer');
  Route::get('/auth/me',[AuthController::class,'me']);
  Route::post('/auth/logout',[AuthController::class,'logout']);
- Route::get('/devices',[OrderController::class,'devices']);
+ Route::get('/devices',[OrderController::class,'devices'])->middleware('role:customer,staff,manager');
  Route::get('/orders',[OrderController::class,'index']);
- Route::post('/orders',[OrderController::class,'store']);
+ Route::post('/orders',[OrderController::class,'store'])->middleware('role:customer,staff,manager');
  Route::get('/orders/{id}',[OrderController::class,'show']);
- Route::patch('/orders/{id}/confirm',[OrderController::class,'confirm']);
- Route::patch('/orders/{id}/assign',[OrderController::class,'assign']);
- Route::patch('/orders/{id}/claim',[OrderController::class,'claim']);
+ Route::patch('/orders/{id}/confirm',[OrderController::class,'confirm'])->middleware('role:staff,manager');
+ Route::patch('/orders/{id}/assign',[OrderController::class,'assign'])->middleware('role:staff,manager');
+ Route::patch('/orders/{id}/claim',[OrderController::class,'claim'])->middleware('role:technician');
  Route::patch('/orders/{id}/status',[OrderController::class,'status']);
  Route::post('/orders/{id}/cancel',[OrderController::class,'cancel']);
  Route::get('/orders/{id}/history',[OrderController::class,'history']);
