@@ -1,8 +1,13 @@
 name: Docker smoke test
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   compose:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: release_${{ github.run_id }}_${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
       - name: Validate and start stack
@@ -16,11 +21,13 @@ jobs:
           curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://localhost:8000/api/v1/health
           curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://localhost:5173/
           curl --fail http://localhost:5173/api/v1/health
-          curl --fail http://localhost:8025/api/v1/messages
+          curl -fsS http://localhost:8025/api/v1/messages > /dev/null
           docker compose exec -T scheduler php artisan schedule:list
+      - name: Check scheduled Mailpit delivery and isolated MySQL restore
+        run: bash deploy/verify-recovery.sh
       - name: Diagnostics
         if: always()
-        run: docker compose logs --no-color
+        run: docker compose ps -a
       - name: Cleanup
         if: always()
         run: docker compose down -v

@@ -38,12 +38,43 @@ jobs:
       DB_PASSWORD: testroot
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
           extensions: pdo_mysql, gd, mbstring
-      - run: composer install --no-interaction --prefer-dist
-      - run: find app routes database tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: test -s composer.lock && composer validate --no-check-publish && composer install --no-interaction --prefer-dist
+      - name: Parse all tracked PHP sources
+        run: git ls-files -z -- '*.php' | xargs -0 -n1 php -l
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JS, JSX and PHP formatting against the tested base
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          # A PR checkout is a synthetic merge. Its first parent is the actual tested main,
+          # even when the event was queued before another PR landed.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            BASE=$(git rev-parse HEAD^1)
+          fi
+          echo "Source comparison $BASE..$(git rev-parse HEAD)"
+          git diff --check "$BASE" HEAD -- '*.js' '*.jsx' '*.mjs' '*.cjs' '*.php'
+          python3 deploy/check-format.py "$BASE"
+          bash deploy/test-format.sh
+          node_modules/.bin/prettier --check package.json frontend/package.json railway.json
+          node_modules/.bin/biome lint --only=correctness/noUnreachable --only=correctness/noConstAssign \
+            --only=correctness/noUndeclaredVariables --only=correctness/noInvalidConstructorSuper \
+            --only=correctness/noUnreachableSuper --only=correctness/noUnsafeFinally \
+            --only=suspicious/noDuplicateObjectKeys --only=suspicious/noDuplicateParameters \
+            --only=suspicious/noDuplicateJsxProps --only=suspicious/noFallthroughSwitchClause \
+            --only=suspicious/noDoubleEquals --only=suspicious/noDebugger frontend/src deploy
+          git diff --exit-code -- package-lock.json backend/composer.lock
       - run: vendor/bin/phpunit
   frontend:
     runs-on: ubuntu-latest
@@ -55,10 +86,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
       - run: npm run build
-      - run: npx --yes @biomejs/biome@2.3.8 lint --only=correctness/noUnreachable --only=correctness/noConstAssign src
-      - run: npx --yes prettier@3.6.2 --check package.json ../railway.json
+      - run: git diff --exit-code -- package-lock.json
 
   production:
     runs-on: ubuntu-24.04
@@ -93,12 +123,12 @@ jobs:
           docker exec -e APP_ENV=testing -e DEMO_PASSWORD web php artisan db:seed --force
       - name: Validate API documentation and browser round trip
         run: |
-          npm install --no-save playwright@1.56.1 @apidevtools/swagger-cli@4.0.4
-          npx swagger-cli validate frontend/public/openapi.json
+          npm ci --ignore-scripts
+          node_modules/.bin/swagger-cli validate frontend/public/openapi.json
           google-chrome --version
           DEMO_PASSWORD="$(cat "$RUNNER_TEMP/repair-password")" node deploy/browser.mjs
       - if: failure()
-        run: docker logs web
+        run: docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' web
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [backend, frontend, production]
@@ -108,9 +138,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          persist-credentials: false
+      - name: Verify the Railway binary before exposing the deployment token
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/railwayapp/cli/releases/download/v4.68.0/railway-v4.68.0-x86_64-unknown-linux-musl.tar.gz -o cli.tar.gz
+          echo '1fccf90a70752844442084ac47655b529ac022812758a64d5e76a33b419f4650  cli.tar.gz' | sha256sum -c -
+          tar -xzf cli.tar.gz railway
+          ./railway --version
       - name: Deploy tested revision
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
@@ -121,7 +158,7 @@ jobs:
           : "${RAILWAY_TOKEN:?Missing project token}" "${SERVICE:?}" "${URL:?}"
           [[ "$URL" == https://* ]]
           echo "$GITHUB_SHA" > backend/revision.txt
-          npx --yes @railway/cli@4 up --ci --service "$SERVICE"
+          "$RUNNER_TEMP/railway" up --ci --service "$SERVICE"
           for i in {1..60}; do
             if curl -fsS "$URL/api/v1/ready" | jq -e --arg sha "$GITHUB_SHA" '.revision == $sha'; then
               curl -fsS "$URL/openapi.json" | jq -e '.openapi'

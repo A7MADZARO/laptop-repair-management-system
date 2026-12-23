@@ -2,6 +2,20 @@
 
 Install Git and Docker with Compose v2. From the repository root, check that ports 5173, 8000 and 8025 are free.
 
+Start in a fresh clone. Run `cp -n .env.example .env` to keep any existing local configuration intact. The empty settings select disposable development defaults. Use unique random database passwords and a generated Laravel key before the first boot for any persistent development instance. Changing the file alone will not rotate credentials in an existing MySQL volume. Never reuse the development values in production. See the [Railway guide](phase4.md) for the separate production environment.
+
+## Reproducible installs
+
+Compose builds from the committed locks. For native development use Node 22, PHP 8.3 with GD, mbstring and PDO MySQL, Composer 2, Git and Python 3. Run the following from the repository root.
+
+```sh
+npm ci --ignore-scripts
+(cd frontend && npm ci && npm run build)
+(cd backend && composer validate --no-check-publish && composer install --prefer-dist --no-interaction)
+```
+
+The root lock covers the browser, OpenAPI validation and source checks. CI verifies the pinned Railway release archive with SHA-256 before use. The frontend lock includes the Swagger UI assets. The PHP lock covers production packages and development checks. When intentionally updating dependencies, regenerate the corresponding lock with its package manager and review the diff before committing it with the manifest. Keep real environment files, authentication files and dependency directories out of Git.
+
 ## Choose a sign-in path
 
 - **Customer registration** works with the default settings. Open the app after startup, register and follow the verification link in Mailpit.
