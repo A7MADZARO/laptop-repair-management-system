@@ -1,8 +1,8 @@
 # QA verification for #73
 
-**22 December 2026 UTC · Draft pending team integration.** Tested [`fdcfb79e02efcef0494823dc2f0169d59567aaf4`](https://github.com/A7MADZARO/laptop-repair-management-system/commit/fdcfb79e02efcef0494823dc2f0169d59567aaf4) after [syncing main](https://github.com/A7MADZARO/laptop-repair-management-system/commit/16b73011801b9dadc922e16119c38bd10219824c) through [#76](https://github.com/A7MADZARO/laptop-repair-management-system/pull/76) and [#75](https://github.com/A7MADZARO/laptop-repair-management-system/pull/75). The [initial checklist](https://github.com/A7MADZARO/laptop-repair-management-system/commit/cd8d68e951c93a61d546f7f8e1cd98a83ac35b15) contained no new tests.
+**23 December 2026 UTC** · Tested [`6915c7f72f0e644e16d521ae9723b24e571a36fe`](https://github.com/A7MADZARO/laptop-repair-management-system/commit/6915c7f72f0e644e16d521ae9723b24e571a36fe) on `fix/SCRUM-38-qa-contract`. The [two-parent merge](https://github.com/A7MADZARO/laptop-repair-management-system/commit/8e136c870e066c95c83707be572eed2597c10c5c) joined `17aac36` to [main `74bf83309300b28c5b2096bcdd8b929dc988a048`](https://github.com/A7MADZARO/laptop-repair-management-system/commit/74bf83309300b28c5b2096bcdd8b929dc988a048) after #74 and #72. It retained the [Role alias and TokenActivity priority](../backend/bootstrap/app.php) so inactivity is checked before Sanctum updates the token.
 
-[CI](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51183559367) and [Docker smoke](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51183559466) passed for this code revision. The coverage, longer browser journey, layout and integration probes below ran locally. CI does not run those additional checks.
+[CI](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51331997689) and [Docker smoke](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51331997752) passed for this code revision. The extended coverage, ordered journey, message reconciliation and interactive Swagger checks below ran locally with disposable data.
 
 ## SCRUM-32 / SCRUM-38 · Regression evidence
 
@@ -15,23 +15,37 @@
 | Booking expiry | Two-day configuration. Exactly at cutoff cancelled with a system actor, one second newer and older Received orders survived. A second run kept one history and one queued message. | [Expiry and settings](../backend/tests/Feature/BookingPolicyTest.php), [scheduled commands](../backend/routes/console.php) |
 | Settings | Manager updates persisted. Invalid, missing, out-of-range and staff writes were rejected. A later inspection invoice used 19.95. | [Manager policy](../backend/tests/Feature/BookingPolicyTest.php) |
 | Session and login | Both issue time and last activity passed at 30 minutes. At 31 minutes both originally returned 200. Checking idle time before Sanctum refresh now returns 401 and deletes the token. Five denied logins, then 429, then 401 after 61 seconds. This tests the IP window. | [Session boundaries](../backend/tests/Feature/SessionBoundaryTest.php), [ordering change](https://github.com/A7MADZARO/laptop-repair-management-system/commit/0a19ecb2341c84caceeef59ad3461081a491c728) |
+| Service authorization | Staff and manager each changed a Ready order's price before billing. Both received 409 after issue. Customers and unassigned technicians could not change the price. Only the assigned technician could add or remove services while editable. Issued totals stayed fixed. | [Role matrix](../backend/tests/Feature/RouteAccessTest.php), [invoice snapshots](../backend/tests/Feature/InvoiceSnapshotTest.php) |
+| Installed parts | Recording two units reduced stock from five to three. Removal by the assigned technician before closure restored five. Parts kept on Cancelled or Unrepairable orders stayed deducted and locked. | [Installed parts](../backend/tests/Feature/InstalledPartTest.php), [policy confirmation](https://github.com/A7MADZARO/laptop-repair-management-system/pull/72#issuecomment-7992325844) |
+
+**#74 resolved.** The earlier preview denied a staff price edit with 403. The [route correction](https://github.com/A7MADZARO/laptop-repair-management-system/commit/fe2d56198e0a2460ce9a4ea4e2208ad0a2ce3a6a) landed in [main](https://github.com/A7MADZARO/laptop-repair-management-system/commit/62ec0935ad93cb6a8008a785b05bc8a75b0fb355). The existing role matrix and snapshot tests both passed against the integrated routes.
 
 ## SCRUM-35 · API contract
 
-The [OpenAPI 3.0.3 specification](../frontend/public/openapi.json) passed Swagger CLI validation. [Route comparison](../deploy/qa/check-openapi.mjs) matched **57 method/path pairs** and their bearer requirements, excluding implicit HEAD. Chrome opened `/docs.html`, rendered 57 operations and expanded all four employee/customer activation operations without a Swagger or page error. This comparison does not verify every response field or every role combination.
-
-- [JSON clients](../backend/tests/Feature/ActivationMediaTest.php) still receive HTML on a valid activation GET. Browser forms preserve the signed query. JSON submissions return JSON. See [localized browser cases](../backend/tests/Feature/AccountPageTest.php) for expired, invalid and previously used links.
-- [Walk-in matching](../backend/tests/Feature/WalkInCustomerTest.php) returns 200 for a match or 201 for creation. Both employee aliases support filters. Logout, invite, confirm, claim, invoice issue, payment and line deletions need no body. A 204 has no content. PDF downloads and report format selection have explicit media types.
+- [OpenAPI 3.0.3](../frontend/public/openapi.json) passed the locked Swagger CLI. The [comparison](../deploy/qa/check-openapi.mjs) matched **57/57** Laravel method/path pairs excluding implicit HEAD, including 46 bearer-protected operations and 38 with explicit route roles. It checks declared response media and forbids content on 204. Assignment, ownership, state and invoice restrictions also depend on controller logic. The feature tests exercise those rules.
+- Chrome opened [Swagger UI](../frontend/public/docs.html), expanded all 57 operations and matched their rendered response codes to the specification. No console errors, page exceptions, failed requests or rendering errors occurred. This checks the documentation display. It does not exercise every response variant over HTTP.
+- Both customer and employee activation GET and POST expose the signed query parameters. Valid GETs return HTML even to [JSON clients](../backend/tests/Feature/ActivationMediaTest.php). Forms retain the signed query and JSON submissions return JSON. [Account pages](../backend/tests/Feature/AccountPageTest.php) cover localized and invalid links.
+- Reviewed body requirements, authentication and validation failures, employee aliases, [walk-in match or creation](../backend/tests/Feature/WalkInCustomerTest.php) (200 or 201), service price edits and invoice/report PDFs. Logout, invite, confirm, claim, invoice issue, payment and line deletion require no payload.
 
 ```sh
-# From the repository root with dependencies installed
 (cd backend && php artisan route:list --path=api/v1 --json) | node deploy/qa/check-openapi.mjs
-npx swagger-cli validate frontend/public/openapi.json
+node_modules/.bin/swagger-cli validate frontend/public/openapi.json
 ```
 
-## SCRUM-37 / SCRUM-38 · Measurements
+## SCRUM-37 / SCRUM-38 · Reproduction and coverage
 
-Use **disposable testing services only**. Verify the resolved environment, MySQL host and schema against the intended empty database before running PHPUnit or seeding. The two runs used separate MySQL 8.4.13 databases and Mailpit 1.35.1 instances. PHP 8.3.38, Laravel 12.78.0, PHPUnit 11.5.58 and PCOV 1.0.12. SMTP transport testing was enabled. Tests using the array mailer remained isolated.
+Linux containers with PHP 8.3.38, Laravel 12.77.0, PHPUnit 11.5.58, PCOV 1.0.12, MySQL 8.4.13, Mailpit 1.35.1, Node 22.24.0, Playwright 1.56.1 and Chrome 159.0.8154.112. Clean installs left all three lockfiles unchanged. All 77 tracked backend PHP files passed syntax checks. The changed-source Pint PSR-12 and Prettier checks, negative fixtures, Biome and frontend build passed.
+
+```sh
+# Repository root, with origin/main fetched
+npm ci --ignore-scripts
+(cd frontend && npm ci && npm run build)
+(cd backend && composer validate --no-check-publish && composer install --no-interaction --prefer-dist && composer check-platform-reqs)
+python3 deploy/check-format.py "$(git merge-base origin/main HEAD)"
+bash deploy/test-format.sh
+```
+
+Use isolated testing services only. Check the resolved environment, host and database before tests or seeding. PHPUnit began on an empty schema. The browser, production image smoke and Compose checks used separate databases. Both coverage runs enabled SMTP testing with a local Mailpit sink.
 
 ```sh
 # From backend, with the disposable test settings already loaded
@@ -44,17 +58,16 @@ TEST_SMTP=1 php -d pcov.enabled=1 -d pcov.directory="$PWD" vendor/bin/phpunit \
   --coverage-filter app --coverage-filter routes --coverage-text=/tmp/extended.txt
 ```
 
-| Run on 22 Dec UTC | Tests / assertions | Executable lines covered | Against 70% |
+| Scope at UTC | Tests / assertions | Executable lines covered | Above 70% |
 | --- | ---: | ---: | ---: |
-| 22:01 · synced baseline `16b7301`, app | 37 / 933 | 436 / 455 (95.82%) | +25.82 points |
-| 22:13 · `fdcfb79`, app | 65 / 1,189 | 443 / 455 (97.36%) | +27.36 points |
-| 22:15 · same revision, app and routes | 65 / 1,189 | 547 / 582 (93.99%) | +23.99 points |
+| 12:28:01 · `backend/app` | 75 / 1,332 | 451 / 455 (99.12%) | 29.12 points |
+| 12:28:19 · `backend/app` and `backend/routes` | 75 / 1,332 | 578 / 605 (95.54%) | 25.54 points |
 
-Both final runs passed without skips. These are line counts, not branch coverage. The first scope excludes scheduled commands, bootstrap, vendor, tests and the frontend. The second adds routing and console code. The app-only run missed 12 lines across Role, AuthController, ItemController, OrderController and UserController. Clover reports zero measurable statements for some single-line classes including both listeners. Direct assertions verify their effects. No change to shared workflows was needed. A CI coverage job would need a compatible driver, the explicit filter and the isolated SMTP setup.
+Both passed without skips. These figures measure line coverage. The second scope includes API and console routes. Clover reported three missed statements in AuthController and one in UserController. Some single-line classes, including the listeners, have no measurable statements in this report. Direct assertions check their effects.
 
-### Browser and mail
+### Ordered browser journey and Mailpit
 
-[Setup and safeguards](../deploy/qa/README.md). Built the frontend, served it together with the API on loopback and used a clean seed and empty mailbox. Node 22.24.0, Playwright 1.56.1 and Chrome 159.0.8154.112. Keep throttles enabled.
+Served the built frontend and API on loopback with a clean [QA seed and mailbox](../deploy/qa/README.md). Throttling stayed enabled.
 
 ```sh
 # At repository root, with local test credentials already in the environment
@@ -64,17 +77,20 @@ php artisan notifications:send
 php artisan notifications:send
 ```
 
-- 22:13–22:15 UTC. **14/14 passed**. No browser exceptions or unexpected network failures. The runner separately logged one aborted order-detail GET. [Invoice](../deploy/qa/104-settleInvoice.mjs) 75.25, [reports](../deploy/qa/107-reconcileReports.mjs) eight orders, average 0.01 h, paid revenue 95.25 and stock 549.00. Nine local PDF exports were inspected.
-- Two dispatches left nine status emails across three orders in Mailpit, including seven distinct Arabic stages for one order and an English booking. [SMTP transport](../backend/tests/Feature/SmtpTransportTest.php) and [bounded outage](../backend/tests/Feature/StatusMailOutageTest.php) passed. External delivery remains unverified.
-- Additional local samples found no page-level horizontal overflow across 19 role/navigation views in two languages at 360, 768, 1366 and 1920 px. On a separate synthetic 10,000-order fixture, ten single-client order-number searches peaked at 340.5 ms. Mixed authenticated reads at 20 concurrent clients gave p95 143.4 ms (100 samples), and at 50 clients averaged 118.0 ms (250 samples). Both had zero errors. These short loopback API samples do not measure production capacity or end-to-end page loads.
+**14/14 passed.** The ordered stages covered customer verification (45), employee management (49), walk-in registration (52), online booking (54), intake (64), assignment and claim (65), diagnosis (67), history (70), tracking (78), parts (85), catalog (92), services (94), [settlement](../deploy/qa/104-settleInvoice.mjs) and [reports](../deploy/qa/107-reconcileReports.mjs).
 
-## Integration gates and deployment
-
-| Revision or combination | Result |
+| Check | Observed result |
 | --- | --- |
-| [Main `0885b10`](https://github.com/A7MADZARO/laptop-repair-management-system/commit/0885b10a1609d53147472ba5cfbea22ba5bfd1fa) | [Build and deploy](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/50703307610) and [Compose](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/50703307614) passed. At 22:16 UTC [readiness](https://repair-production-a67017b0.up.railway.app/api/v1/ready) matched main. Health, Swagger and OpenAPI returned 200. No #73 deployment. |
-| #73 plus [#72 `6f0f41a`](https://github.com/A7MADZARO/laptop-repair-management-system/pull/72) | Local disposable backend preview using the #72 lockfile passed 67 tests with 1,227 assertions. See the [release evidence](https://github.com/A7MADZARO/laptop-repair-management-system/blob/6f0f41a18c68ebd12c58d46af16f308c54b0d0fc/docs/release-checks.md) for the isolated restore and production limitations. |
-| Same preview plus [#74 `831bfe1`](https://github.com/A7MADZARO/laptop-repair-management-system/pull/74) | **1 failure in 72 tests**. The [staff price update](../backend/tests/Feature/InvoiceSnapshotTest.php#L28) returned 403 instead of 200. The [role gate](https://github.com/A7MADZARO/laptop-repair-management-system/blob/831bfe16ec1a19481c1ea8d150430739e644b864/backend/routes/items.php) blocks the authorized edit. See the [independent reproduction](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/50702514535/job/156454426590). |
-| Temporary local diagnostic only | Allowing technician, staff and manager on this PUT while retaining controller checks gave 72 passing tests and 1,290 assertions. No route change was published. |
+| Invoice and reports | Two parts at 12.25 plus labour at 50.75 gave 75.25. Unpaid delivery was refused. Paid repair 75.25 plus paid inspection 20.00 gave **95.25** across two invoices. The unpaid 25.00 inspection was excluded. Stock value was **549.00**, with one active item out of stock. |
+| Order timing | Eight orders. The two orders reaching Ready took 62 and 0 seconds from receipt according to their histories. The mean was 31 seconds, displayed as **0.01 h** after rounding. |
+| Localization and exports | English LTR and Arabic RTL passed, including mobile at 390 × 844. Rendered and checked nine PDF exports against the totals above, covering three invoice views and both languages for orders, revenue and stock. |
+| Browser network | One order-detail GET was cancelled with `ERR_ABORTED` at the same millisecond as a new page navigation. The same read completed 190 ms later. No failed write, lost state, browser exception or other network error was observed. |
+| Queued delivery | Nine queued status changes across three orders became nine sent rows with one attempt each. Two dispatches took Mailpit from 4 messages to 13 and then 13. Matched recipients, order numbers, seven distinct Arabic stages and an English booking. [Transport](../backend/tests/Feature/SmtpTransportTest.php) and [outage handling](../backend/tests/Feature/StatusMailOutageTest.php) passed. |
 
-Refresh on the actual merged team revision, repeat the suite and browser checks, and obtain independent approval before merging. The preview is not a merge or deployment. Daily production expiry, external mailbox receipt, production backups and the installed-stock policy still need team evidence or a decision.
+### Release checks and limits
+
+- The local production image became ready and passed the browser smoke test as an unprivileged runtime. The independent Compose stack exposed healthy backend and frontend endpoints. Its minute scheduler delivered a separate synthetic message to Mailpit at 12:30 UTC on the first attempt. Restoring a dump into a network-disabled MySQL container matched schema, indexes, foreign keys, checksums and counts for **15 tables and 11 rows**. See the [hosted Compose run](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51331997752/job/158581316397).
+- For [#72](https://github.com/A7MADZARO/laptop-repair-management-system/pull/72#pullrequestreview-6479106105), the separate release review at `afede0a` passed 47 tests with 1,076 assertions, 14 browser stages, nine status deliveries and isolated recovery. After merge, [main CI and deployment](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51331560852) and [Docker](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51331560877) passed. At 12:28 UTC [readiness](https://repair-production-a67017b0.up.railway.app/api/v1/ready) reported `74bf833`. This confirms the main deployment only.
+- [Operational limitations](release-checks.md) remain. External mailbox receipt and the daily production expiry run are unverified. Railway's current plan does not allow creating or scheduling volume backups. Production recovery remains unverified. All test messages and restore data were synthetic.
+
+[Earlier QA measurements](https://github.com/A7MADZARO/laptop-repair-management-system/blob/17aac36cb39acadad017dbc9befa20489d8ab3c0/docs/qa-verification.md) include separate layout and load samples from 22 December. Those figures apply to the earlier revision.
