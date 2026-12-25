@@ -80,13 +80,15 @@ docker compose up --build -d --wait --wait-timeout 300
 | الاختبارات | [اختبارات PHPUnit](../backend/tests/) · [رحلة المتصفّح](../deploy/qa/README.md) · [سجلّ الجودة](qa-verification.md) · [نتائج الفحوصات](https://github.com/A7MADZARO/laptop-repair-management-system/actions) |
 | التسليم | [النشر على Railway](phase4.md) · [سيناريو العرض](defense.md) · [دليل المساهمة](../CONTRIBUTING.md) |
 
+يعرض [فهرس المستندات](README.md) كل ملف ومحتواه بالإنجليزية.
+
 ## فريق المشروع
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="https://github.com/A7MADZARO"><img src="https://github.com/A7MADZARO.png?size=160" width="80" alt=""><br><strong>أحمد</strong></a><br>قيادة الفريق وبرمجة الخادم</td>
-    <td align="center" width="33%"><a href="https://github.com/taqio0"><img src="https://github.com/taqio0.png?size=160" width="80" alt=""><br><strong>تقي</strong></a><br>الواجهة وتصميمها</td>
-    <td align="center" width="33%"><a href="https://github.com/Mothannaio"><img src="https://github.com/Mothannaio.png?size=160" width="80" alt=""><br><strong>مثنى</strong></a><br>ضمان الجودة والتوثيق</td>
+    <td align="center" valign="top" width="280"><a href="https://github.com/A7MADZARO"><img src="https://github.com/A7MADZARO.png?size=160" width="72" alt=""><br><strong>أحمد</strong></a><br>قيادة الفريق وبرمجة الخادم</td>
+    <td align="center" valign="top" width="280"><a href="https://github.com/taqio0"><img src="https://github.com/taqio0.png?size=160" width="72" alt=""><br><strong>تقي</strong></a><br>الواجهة وتصميمها</td>
+    <td align="center" valign="top" width="280"><a href="https://github.com/Mothannaio"><img src="https://github.com/Mothannaio.png?size=160" width="72" alt=""><br><strong>مثنى</strong></a><br>ضمان الجودة والتوثيق</td>
   </tr>
 </table>
 

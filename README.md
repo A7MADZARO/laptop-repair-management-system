@@ -74,12 +74,14 @@ The [React site](frontend/) calls a [Laravel API](backend/) that signs users in 
 | Testing | [PHPUnit tests](backend/tests/) · [Browser journey](deploy/qa/README.md) · [QA record](docs/qa-verification.md) · [GitHub Actions](https://github.com/A7MADZARO/laptop-repair-management-system/actions) |
 | Delivery | [Railway deployment](docs/phase4.md) · [Demo walkthrough](docs/defense.md) · [Contributing](CONTRIBUTING.md) |
 
+The [docs folder](docs/README.md) lists every document and what it covers.
+
 ## Team
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="https://github.com/A7MADZARO"><img src="https://github.com/A7MADZARO.png?size=160" width="80" alt=""><br><strong>Ahmad Al-Zaro</strong></a><br>Team lead and backend</td>
-    <td align="center" width="33%"><a href="https://github.com/taqio0"><img src="https://github.com/taqio0.png?size=160" width="80" alt=""><br><strong>Taqi Abu Sarhan</strong></a><br>Frontend and interface</td>
-    <td align="center" width="33%"><a href="https://github.com/Mothannaio"><img src="https://github.com/Mothannaio.png?size=160" width="80" alt=""><br><strong>Muthanna Al-Namoura</strong></a><br>QA and documentation</td>
+    <td align="center" valign="top" width="280"><a href="https://github.com/A7MADZARO"><img src="https://github.com/A7MADZARO.png?size=160" width="72" alt=""><br><strong>Ahmad Al-Zaro</strong></a><br>Team lead and backend</td>
+    <td align="center" valign="top" width="280"><a href="https://github.com/taqio0"><img src="https://github.com/taqio0.png?size=160" width="72" alt=""><br><strong>Taqi Abu Sarhan</strong></a><br>Frontend and interface</td>
+    <td align="center" valign="top" width="280"><a href="https://github.com/Mothannaio"><img src="https://github.com/Mothannaio.png?size=160" width="72" alt=""><br><strong>Muthanna Al-Namoura</strong></a><br>QA and documentation</td>
   </tr>
 </table>
