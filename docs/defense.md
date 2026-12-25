@@ -25,28 +25,28 @@ Use the [live app](https://repair-production-a67017b0.up.railway.app/) in separa
 
 ### Test and deployment baseline
 
-At [11b5d56](https://github.com/A7MADZARO/laptop-repair-management-system/commit/11b5d56a1249d1e69a6f03c7a541d0ce83c3f454), [CI](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/50401075750) and [Docker smoke](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/50401075795) passed. A local run of this revision with PHP 8.3, MySQL 8.4 and Mailpit passed **33 tests with 871 assertions**. For the defense, refresh the test count from the [latest main run](https://github.com/A7MADZARO/laptop-repair-management-system/actions?query=branch%3Amain) and show the exact revision being demonstrated. Run the [browser journey](../deploy/qa/README.md) on isolated data.
+At [4f18a7f](https://github.com/A7MADZARO/laptop-repair-management-system/commit/4f18a7f479b6c33ee6bb6284a0db5ab894cf4265), [CI](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51723356556) and [Docker smoke](https://github.com/A7MADZARO/laptop-repair-management-system/actions/runs/51723356492) passed. PHPUnit ran **77 tests with 1,350 assertions** on PHP 8.3, MySQL 8.4 and Mailpit. For the defense, refresh the test count from the [latest main run](https://github.com/A7MADZARO/laptop-repair-management-system/actions?query=branch%3Amain) and show the exact revision being demonstrated. Run the [browser journey](../deploy/qa/README.md) on isolated data.
 
-### Jira snapshot · 18 December 2026
+### Jira sprints
 
-The [board](https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1) had 23 stories, 17 tasks and 69 subtasks marked Done. The estimates below count only stories and tasks. The planned ranges were revised retrospectively on 18 December to organize work by course phase. All 109 items were created on 14 November. The first three sprints closed on 18 December.
+The [board](https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1) has 23 stories, 17 tasks and 69 subtasks, all Done, in four closed sprints. The table counts only stories and tasks. The planned ranges were revised on 18 December to organize work by course phase, and all 109 items were created on 14 November.
 
-| Sprint | Planned range | Stories and tasks | Done points | Commitment in report |
-| --- | --- | ---: | ---: | ---: |
-| 1 | 6 Oct – 23 Oct | 14 | 66 | 0 |
-| 2 | 24 Oct – 11 Nov | 8 | 63 | 0 |
-| 3 | 12 Nov – 12 Dec | 8 | 60 | 0 |
-| 4 | 13 Dec – 22 Dec | 10 | 62 | Active at snapshot |
+| Sprint | Planned range | Closed | Stories and tasks | Estimated points | Completed points |
+| --- | --- | --- | ---: | ---: | ---: |
+| 1 | 6 Oct – 23 Oct | 18 Dec | 14 | 66 | 66 |
+| 2 | 24 Oct – 11 Nov | 18 Dec | 8 | 63 | 63 |
+| 3 | 12 Nov – 12 Dec | 18 Dec | 8 | 60 | 60 |
+| 4 | 13 Dec – 22 Dec | 23 Dec | 10 | 62 | 34 |
 
-The [Velocity report](https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1/reports/velocity) averaged **63 points** over the three closed sprints. Their planned starts predate issue creation, so the recorded commitment is zero. The fourth sprint's 62 Done points bring the scope total to 251. They were outside the closed-sprint average. Use issue histories and dated PRs to explain when work happened. These retrospective groups cannot establish a historical delivery rate.
+The [Velocity report](https://taqio.atlassian.net/jira/software/projects/SCRUM/boards/1/reports/velocity) shows a commitment of zero for every sprint, because the first three planned starts came before the issues existed and the ten items of sprint 4 were already Done when it started. Four of those stories were reopened and closed again, which gives its 34 completed points. The average is 223 ÷ 4 = **55.75 points**. Use issue histories and dated PRs to explain when work happened. These retrospective groups cannot establish a historical delivery rate.
 
-### Contributions through 11b5d56
+### Contributions through b650dea
 
 | Contributor | Commits excluding merges | Commits including merges |
 | --- | ---: | ---: |
-| Ahmad Zaro | 71 | 93 |
-| Taqi AbuSarhan | 18 | 37 |
-| Mothanna | 16 | 16 |
+| Ahmad Zaro | 84 | 113 |
+| Taqi AbuSarhan | 24 | 43 |
+| Mothanna | 24 | 26 |
 
 Show the [contributor graph](https://github.com/A7MADZARO/laptop-repair-management-system/graphs/contributors) together with [merged pull requests and reviews](https://github.com/A7MADZARO/laptop-repair-management-system/pulls?q=is%3Apr+is%3Amerged). Commit totals depend on merge strategy and do not measure effort. Refresh the local counts before presenting.
 

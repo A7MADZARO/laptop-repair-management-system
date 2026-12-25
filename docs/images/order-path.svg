@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 336" role="img" aria-labelledby="name about">
+<title id="name">How an order moves</title>
+<desc id="about">Booked, Received, Under Diagnosis, Under Repair, Ready, Delivered. Diagnosis and repair can wait for a part or end as unrepairable. Everything before Ready can be cancelled. Delivery comes after payment.</desc>
+<defs>
+<marker id="tip" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1l8 4-8 4z" fill="#a9d3c7"/></marker>
+</defs>
+<rect width="1280" height="336" rx="22" fill="#0e3c3f"/>
+<!-- Every step inside the dotted box can be cancelled -->
+<rect x="32" y="112" width="824" height="192" rx="22" fill="none" stroke="#5f9a90" stroke-width="2" stroke-dasharray="3 8" stroke-linecap="round"/>
+<g fill="none" stroke="#a9d3c7" stroke-width="2.5" stroke-linejoin="round">
+<path d="M220 166 L249 166" marker-end="url(#tip)"/>
+<path d="M426 166 L455 166" marker-end="url(#tip)"/>
+<path d="M632 166 L661 166" marker-end="url(#tip)"/>
+<path d="M838 166 L871 166" marker-end="url(#tip)"/>
+<path d="M1048 166 L1069 166" marker-end="url(#tip)"/>
+<path d="M547 142 L547 66 L871 66" marker-end="url(#tip)"/>
+<path d="M753 142 V66"/>
+<path d="M1048 66 L1161 66 L1161 135" marker-end="url(#tip)"/>
+<path d="M547 190 L547 252 L558 252" marker-end="url(#tip)"/>
+<path d="M742 252 L753 252 L753 197" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<path d="M856 270 L871 270" marker-end="url(#tip)"/>
+</g>
+<g font-family="'IBM Plex Sans Arabic', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="19" font-weight="600" text-anchor="middle">
+<rect x="50" y="142" width="170" height="48" rx="24" fill="#e2ecfb"/>
+<text x="135" y="173" fill="#1f4b86">Booked</text>
+<rect x="256" y="142" width="170" height="48" rx="24" fill="#d9f1f6"/>
+<text x="341" y="173" fill="#0b5468">Received</text>
+<rect x="462" y="142" width="170" height="48" rx="24" fill="#ebe5fa"/>
+<text x="547" y="173" fill="#523693">Under Diagnosis</text>
+<rect x="668" y="142" width="170" height="48" rx="24" fill="#d7f0e9"/>
+<text x="753" y="173" fill="#0b5a4d">Under Repair</text>
+<rect x="565" y="228" width="170" height="48" rx="24" fill="#ffefcb"/>
+<text x="650" y="259" fill="#744700">Waiting for Part</text>
+<rect x="878" y="142" width="170" height="48" rx="24" fill="#ddf7aa"/>
+<text x="963" y="173" fill="#35560a">Ready</text>
+<rect x="878" y="42" width="170" height="48" rx="24" fill="#fde3de"/>
+<text x="963" y="73" fill="#8d2618">Unrepairable</text>
+<rect x="878" y="246" width="170" height="48" rx="24" fill="#e8edeb"/>
+<text x="963" y="277" fill="#435854">Cancelled</text>
+<rect x="1076" y="142" width="170" height="48" rx="24" fill="#d4fa91"/>
+<text x="1161" y="173" fill="#0a2c30">Delivered</text>
+<g fill="#a9d3c7" font-size="17" font-weight="400">
+<text x="341" y="218">walk-ins start here</text>
+<text x="1161" y="218">after payment</text>
+<text x="56" y="282" text-anchor="start">any of these can be cancelled</text>
+</g>
+</g>
+</svg>
