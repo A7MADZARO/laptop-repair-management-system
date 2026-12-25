@@ -49,10 +49,7 @@ export default async function reconcileReports(
     for (const [i, row] of data.entries()) {
       for (const [key, value] of Object.entries(row)) {
         if (value === null) continue;
-        const label = cards
-          .nth(i)
-          .locator('dt')
-          .filter({ hasText: new RegExp('^' + key + '$') });
+        const label = cards.nth(i).locator('[data-key="' + key + '"] dt');
         assert.equal(
           await label.locator('xpath=following-sibling::dd[1]').innerText(),
           String(value),
