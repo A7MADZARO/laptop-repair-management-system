@@ -51,6 +51,10 @@ final class TransitionMatrixTest extends TestCase
                         'type' => $from === 'Ready' ? 'repair' : 'inspection', 'total_amount' => 20,
                         'issued_by' => $staff, 'status' => 'paid', 'paid_by' => $staff, 'paid_at' => now()]);
                 }
+                if ($from === 'Under Repair') {
+                    DB::table('order_services')->insert(['order_id' => $id, 'custom_name' => 'Labour',
+                        'price' => 20, 'added_by' => $actors['technician']->id]);
+                }
                 $role = $from === 'Booked' || in_array($to, ['Received', 'Cancelled', 'Delivered'], true)
                     ? 'staff' : 'technician';
                 $this->app['auth']->forgetGuards();

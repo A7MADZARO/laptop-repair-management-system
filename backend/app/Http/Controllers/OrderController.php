@@ -108,6 +108,8 @@ class OrderController {
        }
      } else {
        abort_unless($assigned, 403);
+                // Items are locked once Ready, and an invoice needs at least one line.
+                abort_if($to === 'Ready' && !$this->hasItems($id), 409, 'Add a part or a service before marking the order Ready');
      }
      $order->status = $to;
      $order->updated_at = now();
@@ -116,5 +118,11 @@ class OrderController {
      return ['data'=>$order];
    });
  }
+    private function hasItems(int $id): bool
+    {
+        return DB::table('order_parts')->where('order_id', $id)->exists()
+            || DB::table('order_services')->where('order_id', $id)->exists();
+    }
+
  public function history(Request $r,int $id){$this->scope($r)->findOrFail($id);return ['data'=>OrderStatusHistory::where('order_id',$id)->orderBy('changed_at')->get()];}
 }

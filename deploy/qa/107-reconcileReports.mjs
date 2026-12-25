@@ -28,8 +28,11 @@ export default async function reconcileReports(
   ).data;
   const walkPath = 'orders/' + quick.id;
   await api(tech, walkPath + '/claim', 'PATCH');
-  for (const status of ['Under Diagnosis', 'Under Repair', 'Ready'])
+  for (const status of ['Under Diagnosis', 'Under Repair', 'Ready']) {
+    if (status === 'Ready')
+      await api(tech, walkPath + '/services', 'POST', { custom_name: 'Labour', price: 10 }, 201);
     await api(tech, walkPath + '/status', 'PATCH', { status });
+  }
   const date = new Date().toISOString().slice(0, 10);
   const missing = [];
   for (const type of ['orders', 'revenue', 'stock']) {
