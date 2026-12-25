@@ -48,7 +48,7 @@ flowchart TD
 | Ready or Unrepairable | Delivered, after payment |
 | Delivered or Cancelled | None |
 
-For example, a customer can cancel a booking they own while it is Booked. Staff or a manager must confirm receipt. An assigned technician can move a device from Under Repair to Ready. A staff member attempting delivery before payment gets HTTP 409. See the [transition matrix](../backend/tests/Feature/TransitionMatrixTest.php) and [lifecycle test](../backend/tests/Feature/OrderLifecycleTest.php).
+For example, a customer can cancel a booking they own while it is Booked. Staff or a manager must confirm receipt. An assigned technician can move a device from Under Repair to Ready. The order needs at least one recorded part or service first, because items are locked after Ready and the invoice needs a line. A staff member attempting delivery before payment gets HTTP 409. See the [transition matrix](../backend/tests/Feature/TransitionMatrixTest.php) and [lifecycle test](../backend/tests/Feature/OrderLifecycleTest.php).
 
 ## Observer pattern
 

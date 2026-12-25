@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 class ItemController {
  private function role(Request $r,array $roles){abort_unless(in_array($r->user()->role,$roles,true),403);}
  private function assignedOrder(Request $r, int $id)
@@ -22,8 +23,29 @@ class ItemController {
  }
  public function parts(Request $r){$this->role($r,['technician','staff','manager']);$q=DB::table('spare_parts');if($r->filled('search'))$q->where('name','like','%'.$r->search.'%');return ['data'=>$q->get()];}
  public function services(Request $r){$q=DB::table('services');if(in_array($r->user()->role,['customer','technician'],true))$q->where('is_active',true);return ['data'=>$q->get()];}
- public function savePart(Request $r,?int $id=null){$this->role($r,['manager']);$v=$r->validate(['name'=>'required|string|max:255','quantity'=>'required|integer|min:0','unit_price'=>'required|numeric|min:0|max:99999999.99']);return $this->save('spare_parts',$v,$id);}
- public function saveService(Request $r,?int $id=null){$this->role($r,['manager']);$v=$r->validate(['name'=>'required|string|max:255','approx_price'=>'required|numeric|min:0|max:99999999.99','is_active'=>'sometimes|boolean']);return $this->save('services',$v,$id);}
+
+    public function savePart(Request $r, ?int $id = null)
+    {
+        $this->role($r, ['manager']);
+        $v = $r->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('spare_parts', 'name')->ignore($id)],
+            'quantity' => 'required|integer|min:0|max:1000000',
+            'unit_price' => 'required|numeric|min:0|max:99999999.99',
+        ]);
+        return $this->save('spare_parts', $v, $id);
+    }
+
+    public function saveService(Request $r, ?int $id = null)
+    {
+        $this->role($r, ['manager']);
+        $v = $r->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('services', 'name')->ignore($id)],
+            'approx_price' => 'required|numeric|min:0|max:99999999.99',
+            'is_active' => 'sometimes|boolean',
+        ]);
+        return $this->save('services', $v, $id);
+    }
+
  private function save($table,$v,$id){if($id===null){$id=DB::table($table)->insertGetId($v+['is_active'=>true]);$status=201;}else{abort_unless(DB::table($table)->where('id',$id)->exists(),404);DB::table($table)->where('id',$id)->update($v);$status=200;}return response()->json(['data'=>DB::table($table)->find($id)],$status);}
  public function partStatus(Request $r,int $id){$this->role($r,['manager']);return $this->save('spare_parts',$r->validate(['is_active'=>'required|boolean']),$id);}
  public function addPart(Request $r,int $id){$v=$r->validate(['part_id'=>'required|integer','quantity'=>'required|integer|min:1']);return DB::transaction(function()use($r,$id,$v){$this->order($r,$id);$p=DB::table('spare_parts')->lockForUpdate()->find($v['part_id']);abort_unless($p&&$p->is_active,422);abort_if($p->quantity<$v['quantity'],409,'Insufficient stock');DB::table('spare_parts')->where('id',$p->id)->decrement('quantity',$v['quantity']);$key=DB::table('order_parts')->insertGetId($v+['order_id'=>$id,'unit_price'=>$p->unit_price]);return response()->json(['data'=>DB::table('order_parts')->find($key)],201);});}

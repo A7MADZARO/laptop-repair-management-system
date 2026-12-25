@@ -28,8 +28,11 @@ export default async function reconcileReports(
   ).data;
   const walkPath = 'orders/' + quick.id;
   await api(tech, walkPath + '/claim', 'PATCH');
-  for (const status of ['Under Diagnosis', 'Under Repair', 'Ready'])
+  for (const status of ['Under Diagnosis', 'Under Repair', 'Ready']) {
+    if (status === 'Ready')
+      await api(tech, walkPath + '/services', 'POST', { custom_name: 'Labour', price: 10 }, 201);
     await api(tech, walkPath + '/status', 'PATCH', { status });
+  }
   const date = new Date().toISOString().slice(0, 10);
   const missing = [];
   for (const type of ['orders', 'revenue', 'stock']) {
@@ -46,10 +49,7 @@ export default async function reconcileReports(
     for (const [i, row] of data.entries()) {
       for (const [key, value] of Object.entries(row)) {
         if (value === null) continue;
-        const label = cards
-          .nth(i)
-          .locator('dt')
-          .filter({ hasText: new RegExp('^' + key + '$') });
+        const label = cards.nth(i).locator('[data-key="' + key + '"] dt');
         assert.equal(
           await label.locator('xpath=following-sibling::dd[1]').innerText(),
           String(value),
